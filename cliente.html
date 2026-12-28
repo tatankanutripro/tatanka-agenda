@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Allenamenti">
 <link rel="apple-touch-icon" href="icon_192.png">
 <link rel="icon" href="icon_192.png">
+<meta property="og:title" content="I miei allenamenti"><meta property="og:description" content="Scegli pacchetto e orari. Ci metti un minuto."><meta property="og:type" content="website"><meta property="og:image" content="https://tatankanutripro.github.io/tatanka-agenda/icon_512.png">
 <title>I miei allenamenti</title>
 <link rel="stylesheet" href="comune.css">
 </head>
@@ -72,7 +73,7 @@ async function got(m){
   }catch{}
 }
 const A={
-close,home(){view='home';draw();scrollTo(0,0)},
+close,again(){boot()},home(){view='home';draw();scrollTo(0,0)},
 how(){const h=STEPS();open(`<h3>Come funziona</h3>${h.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${E(x)}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Vedi solo le tue cose. Qui non servono password e non si paga dall’app.</p>${TTS?B('voice','Ascolta','r wide'):''}`)},
 voice(){say(STEPS().join(' Poi: '))},
 edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
@@ -101,12 +102,16 @@ function tuneIn(){if(!sub)return;if(radio)radio.go();else radio=tune(ME.box.t,go
 async function boot(){
   if(radio){radio.stop();radio=null}
   try{
+    const cd=location.hash.slice(1),lk='tatanka-cliente-link-'+cd;let o=null,known=null;
+    if(CODE.test(cd)){try{known=load(localStorage.getItem(lk))}catch{}
+      if(!known||!known.data){$('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Un attimo…</h1></header>';
+        try{o=await getCard(cd);keep(lk,o.t)}catch{if(!known)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Non si apre</h1></header><div class="card" style="margin-top:16px"><p>Controlla internet e riprova. Se continua, avvisa il tuo allenatore.</p>'+B('again','Riprova','r wide')+'</div>')}}}
     const m=location.hash.match(/^#m=([\w-]+)(?:&i=([\w-]+))?$/);let t=null;try{t=localStorage.getItem(LAST)}catch{}
-    if(m){const o=dec(m[1]);if(!okBox(o.t)||!okKey(o.k))throw 0;const c=openCfg(o);ME=load(o.t);
+    if(known&&!o)ME=known;else if(m||o){o=o||dec(m[1]);if(!okBox(o.t)||!okKey(o.k))throw 0;const c=openCfg(o);ME=load(o.t);
       if(!ME){if(!sub)throw 0;ME={t:o.t,k:o.k,cid:rnd(16),box:await newBox(),c,data:null,snap:null,ask:null,at:0,outs:[],queue:[],seen:[]};
-        if(m[2]){const i=dec(m[2]);if(okId(i.cid)&&okBox(i.box.t)&&okKey(i.box.pub))Object.assign(ME,{cid:i.cid,box:i.box,data:i.data,ask:i.ask,at:+i.at||0})}save()}
+        if(m&&m[2]){const i=dec(m[2]);if(okId(i.cid)&&okBox(i.box.t)&&okKey(i.box.pub))Object.assign(ME,{cid:i.cid,box:i.box,data:i.data,ask:i.ask,at:+i.at||0})}save()}
       else if(!ME.snap||cfgOn(c))ME.c=c;
-      if(m[2])history.replaceState(null,'','#m='+m[1]);
+      if(m&&m[2])history.replaceState(null,'','#m='+m[1]);
     }else if(t)ME=load(t);
   }catch{ME=null}
   if(!ME)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Ti serve il tuo link</h1></header><div class="card" style="margin-top:16px"><p>Apri il link che ti ha mandato il tuo allenatore. Se non funziona, chiedigli di mandartelo di nuovo.</p></div>');
@@ -116,7 +121,7 @@ async function boot(){
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&ME.data){if(view==='home')draw();tuneIn()}});
-addEventListener('hashchange',()=>{if(location.hash.startsWith('#m='))boot()});
+addEventListener('hashchange',()=>{if(location.hash.length>1)boot()});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 recover().then(boot);
 }

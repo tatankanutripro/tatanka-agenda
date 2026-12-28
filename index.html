@@ -139,12 +139,16 @@ const close=()=>$('sheet').open&&$('sheet').close();
 function message(title,text,tel){open(`<h3>${title}</h3><p class="mut">Il messaggio è già scritto. Tu tocchi solo Invia.</p><div class="msg">${E(text)}</div>${wa(text,tel)}`)}
 
 /* ---------- modulo senza cloud: i dati viaggiano dentro il link ---------- */
-const base=location.href.split('#')[0].split('?')[0],link=()=>new URL('cliente.html',base).href+'#m='+enc({...packCfg(listino(),S.who,S.me,''),t:BOX&&BOX.t,k:BOX&&BOX.pub});
+const base=location.href.split('#')[0].split('?')[0];
+const card=()=>({...packCfg(listino(),S.who,S.me,''),t:BOX.t,k:BOX.pub});
+async function putMine(){const c=card(),h=JSON.stringify(c);if(BOX.code&&BOX.ch===h&&Date.now()-BOX.cat<3*864e5)return BOX.code;BOX.code=await putCard(c,BOX.seed,BOX.sk);BOX.ch=h;BOX.cat=Date.now();saveBox();return BOX.code}
+/* se manca la rete resta il link lungo, che funziona da solo */
+async function link(){open('<h3>Preparo il link…</h3>');await box();const u=new URL('cliente.html',base).href;try{return u+'#'+await putMine()}catch{return u+'#m='+enc(card())}}
 const same=n=>S.people.find(p=>n.cid&&p.cid===n.cid)||(num(n.tel)?S.people.find(p=>num(p.tel)===num(n.tel)):undefined);
 const stranger=(n,p)=>p&&p.cid&&n.cid&&p.cid!==n.cid;
 let BOX=null,radio=null,live=false,SENT={},busy=false,again=false,lt;
 const saveBox=()=>{keep(BK,JSON.stringify(BOX))};
-async function box(){if(BOX||!sub)return;try{BOX=JSON.parse(localStorage.getItem(BK))}catch{}if(!BOX){const b=await newBox();if(!BOX){BOX={...b,seen:[]};saveBox()}}}
+async function box(){if(BOX||!sub)return;try{BOX=JSON.parse(localStorage.getItem(BK))}catch{}if(!BOX){const b=await newBox();if(!BOX){BOX={...b,seen:[]};saveBox()}}if(!BOX.seed){BOX.seed=b64(crypto.getRandomValues(new Uint8Array(16)));BOX.sk=rnd(32);saveBox()}}
 function dot(v){live=v;const e=$('live');if(e)e.textContent=v?'● In diretta':'Non in linea';if(v)later()}
 async function listen(){if(!sub||!S)return;await box();if(radio)radio.go();else radio=tune(BOX.t,got,dot)}
 async function got(m){
@@ -167,6 +171,7 @@ function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me
 function later(){clearTimeout(lt);lt=setTimeout(sync,1200)}
 async function sync(){
   if(!S||!BOX||!live)return;if(busy){again=true;return}busy=true;
+  if(BOX.code)try{await putMine()}catch{}
   for(const p of S.people)if(p.cid&&p.re){const s=snap(p),h=JSON.stringify([p.re.t,s]);if(SENT[p.cid]!==h)try{await send({k:'snap',at:Date.now(),...s},p.re.t,p.re.k);SENT[p.cid]=h;keep(SK,JSON.stringify(SENT))}catch{}}
   busy=false;if(again){again=false;later()}
 }
@@ -256,7 +261,7 @@ remind(id){const p=P(id),x=due(p);message('Ricorda il pagamento',`Ciao ${first(p
 paid(id){const p=P(id);close();act(first(p)+' è a posto',()=>A._pay(p))},
 _pay(p){S.notes=S.notes.filter(n=>!(n.id===p.id&&n.k==='pay'));if(p.plan==='singola')p.pk=now();else{p.paidTo=addM(p.paidTo,PLANS[p.plan].m);p.price=list(p.plan,p.n)}},
 turns(id){const p=P(id),c=count(p);message('Manda i turni',`Ciao ${first(p)}! I tuoi allenamenti:\n${p.plan==='singola'?next(p).map(l=>'• '+nice(l.d)+' alle '+l.h+', '+S.gyms[gymOf(p,l.d,l.h)]).join('\n'):sortC(p.turns).map(c=>'• '+cell(c)+', '+S.gyms[p.tg[c]]).join('\n')}${p.plan==='singola'?'':`\n\nTi restano ${c.left} lezioni su ${p.n}, da usare entro il ${short(c.end)}.`}\n\nSe non puoi venire scrivimi qui.`,p.tel)},
-async invite(){await box();message('Manda l’app','Ciao! Questa è la tua app per allenarti con me. Scegli il pacchetto e le ore in cui puoi venire, ci metti un minuto:\n\n'+link());if(local())$('body').insertAdjacentHTML('beforeend',`<a class="btn k wide" target="_blank" href="${link()}">Prova: aprila come cliente</a>`)},
+async invite(){const u=await link();message('Manda l’app','Ciao! Questa è la tua app per allenarti con me. Scegli il pacchetto e le ore in cui puoi venire, ci metti un minuto:\n\n'+u);if(local())$('body').insertAdjacentHTML('beforeend',`<a class="btn k wide" target="_blank" href="${u}">Prova: aprila come cliente</a>`)},
 share(){message('Consiglia l’app','Ciao! Io organizzo turni e clienti con questa app, è gratis. Ognuno ha la sua, con i suoi clienti:\n\n'+base)},
 start(){const v=i=>$(i).value.trim(),e=+v('s4');if(!v('s1'))return $('err').textContent='Scrivi il tuo nome.';if(num(v('s2')).length<8)return $('err').textContent='Scrivi il tuo numero WhatsApp.';if(!v('s3'))return $('err').textContent='Scrivi almeno una palestra.';if(!(e>=1&&e<=1000))return $('err').textContent='Scrivi il prezzo in euro.';
   if(!v('how'))return $('err').textContent='Scegli almeno un modo per pagarti.';
@@ -278,7 +283,7 @@ saveP(){
 price(k,s){s=+s;const c=(v,a,b)=>Math.min(b,Math.max(a,v)),pr=S.promo;if(k==='single')S.single=c(S.single+s,5,300);else if(k==='pct')pr.pct=c(pr.pct+s*5,5,70);else if(k==='to'){const d=add(pr.to,s);pr.to=d<today()?today():d}else S.disc[k]=c(S.disc[k]+s*5,0,60);save();draw()},
 preset(i){const[a,b]=PRESETS[i];S.promo={on:true,name:a,pct:b,to:add(today(),7)};save();draw()},
 promo(){if(promoOn())S.promo.on=false;else{S.promo.on=true;if(S.promo.to<today())S.promo.to=add(today(),7)}save();draw()},
-async sharePromo(){await box();const r=S.promo;message('Manda l’offerta',`${r.name.toUpperCase()} con TATANKA\n\n${r.pct}% di sconto sui pacchetti di allenamento.\n8 lezioni al mese: ${eur(list('mensile',8)*(1-r.pct/100))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Scegli pacchetto e orari da questo link:\n${link()}`)},
+async sharePromo(){const u=await link(),r=S.promo;message('Manda l’offerta',`${r.name.toUpperCase()} con TATANKA\n\n${r.pct}% di sconto sui pacchetti di allenamento.\n8 lezioni al mese: ${eur(list('mensile',8)*(1-r.pct/100))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Scegli pacchetto e orari da questo link:\n${u}`)},
 gymAdd(){S.gyms.push('Palestra '+(S.gyms.length+1));save();draw();const e=$('gym'+(S.gyms.length-1));e.focus();e.select()},
 gymDel(i){i=+i;const u=S.people.filter(p=>p.gyms.includes(i)||p.turns.some(c=>p.tg[c]===i));if(u.length)return open(`<h3>${E(S.gyms[i])} è ancora in uso</h3><p>Ci si allena: ${E(u.map(p=>p.name).join(', '))}. Prima cambia la loro palestra.</p>`);act(S.gyms[i]+' tolta',()=>S.off.push(i))},
 backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,box:BOX})],{type:'application/json'}));a.download='tatanka-agenda-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
