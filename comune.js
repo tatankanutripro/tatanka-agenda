@@ -99,22 +99,26 @@ const PAYS=[['Contanti','Contanti, a mano'],['Postepay','Postepay, numero carta:
 const payBox=v=>`<div class="seg">${PAYS.map((x,i)=>`<button type="button" data-a="payAdd:${i}">+ ${x[0]}</button>`).join('')}</div><textarea id="how" maxlength="200" aria-label="Come ti pagano" placeholder="Tocca qui sopra, poi completa">${E(v)}</textarea>`;
 
 /* ---------- link corto ----------
-   Nel link c'è solo un codice di 38 lettere: 22 aprono il biglietto cifrato (nome, palestre, prezzi) lasciato ai postini,
-   16 sono l'impronta della firma dell'allenatore. Un biglietto con un'altra firma viene scartato, così nessuno può sostituirlo. */
-const CODE=/^[\w-]{38}$/,unhex=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),sha=async t=>new Uint8Array(await sub.digest('SHA-256',new TextEncoder().encode(t)));
+   Nel link c'è solo un codice di 10 lettere. Apre il biglietto cifrato (nome, palestre, prezzi) lasciato ai postini.
+   Il codice è l'impronta della firma dell'allenatore più un segreto chiuso nel biglietto: un biglietto con un'altra firma non torna e viene scartato.
+   I primi link avevano 38 lettere (22 di chiave e 16 di firma): si aprono ancora. */
+const CODE=/^([\w-]{10}|[\w-]{38})$/,unhex=h=>Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),sha=async t=>new Uint8Array(await sub.digest('SHA-256',new TextEncoder().encode(t)));
 const cardBox=async seed=>[...await sha('casella:'+seed)].map(x=>x.toString(16).padStart(2,'0')).join(''),cardKey=async(seed,u)=>sub.importKey('raw',await sha('chiave:'+seed),'AES-GCM',false,[u]);
-const mark=pub=>b64(unhex(pub.slice(0,24)));
-async function putCard(o,seed,sk){
-  await lib();const N=NostrTools,k=unhex(sk),iv=crypto.getRandomValues(new Uint8Array(12)),ct=await sub.encrypt({name:'AES-GCM',iv},await cardKey(seed,'encrypt'),new TextEncoder().encode(JSON.stringify(o)));
-  const ev=N.finalizeEvent({kind:4,created_at:sec(),tags:[['p',await cardBox(seed)],['expiration',String(sec()+365*86400)]],content:b64(iv)+'.'+b64(ct)},k);
-  await Promise.any(RELAYS.map(u=>post(u,ev)));return seed+mark(N.getPublicKey(k));
+const sign10=async(pub,salt)=>b64(await sha('firma:'+pub+':'+salt)).slice(0,10);
+async function putCard(o,salt,sk){
+  await lib();const N=NostrTools,k=unhex(sk),code=await sign10(N.getPublicKey(k),salt),iv=crypto.getRandomValues(new Uint8Array(12)),ct=await sub.encrypt({name:'AES-GCM',iv},await cardKey(code,'encrypt'),new TextEncoder().encode(JSON.stringify({...o,salt})));
+  const ev=N.finalizeEvent({kind:4,created_at:sec(),tags:[['p',await cardBox(code)],['expiration',String(sec()+365*86400)]],content:b64(iv)+'.'+b64(ct)},k);
+  await Promise.any(RELAYS.map(u=>post(u,ev)));return code;
 }
 async function getCard(code){
-  await lib();const seed=code.slice(0,22),box=await cardBox(seed);let best=null,ws=[];
-  await new Promise(ok=>{let left=RELAYS.length,t=setTimeout(ok,10000);const end=()=>{if(best){clearTimeout(t);t=setTimeout(ok,700)}else if(!left){clearTimeout(t);ok()}};
+  await lib();const old=code.length===38,seed=old?code.slice(0,22):code,box=await cardBox(seed),key=await cardKey(seed,'decrypt'),evs=new Map();let ws=[];
+  await new Promise(ok=>{let left=RELAYS.length,t=setTimeout(ok,10000);const end=()=>{if(evs.size||!left){clearTimeout(t);t=setTimeout(ok,left?700:0)}};
     ws=RELAYS.map(u=>{const w=new WebSocket(u);let on=true;const fin=()=>{if(on){on=false;left--;end()}};
       w.onopen=()=>w.send(JSON.stringify(['REQ','c',{kinds:[4],'#p':[box],limit:50}]));w.onerror=w.onclose=fin;
-      w.onmessage=m=>{try{const d=JSON.parse(m.data);if(d[0]==='EVENT'){const e=d[2];if(mark(e.pubkey)===code.slice(22)&&(!best||e.created_at>best.created_at)&&NostrTools.verifyEvent(e))best=e}else if(d[0]==='EOSE')fin()}catch{}};return w})});
-  ws.forEach(w=>w.close());if(!best)throw 0;
-  const[iv,ct]=best.content.split('.');return JSON.parse(new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:un(iv)},await cardKey(seed,'decrypt'),un(ct))));
+      w.onmessage=m=>{try{const d=JSON.parse(m.data);if(d[0]==='EVENT')evs.set(d[2].id,d[2]);else if(d[0]==='EOSE'||d[0]==='CLOSED')fin()}catch{}};return w})});
+  ws.forEach(w=>w.close());
+  for(const e of[...evs.values()].sort((a,b)=>b.created_at-a.created_at))try{
+    if(!NostrTools.verifyEvent(e))continue;const[iv,ct]=e.content.split('.'),o=JSON.parse(new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:un(iv)},key,un(ct))));
+    if((old?b64(unhex(e.pubkey.slice(0,24))):await sign10(e.pubkey,o.salt))===code.slice(old?22:0))return o}catch{}
+  throw 0;
 }
