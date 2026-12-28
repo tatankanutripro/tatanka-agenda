@@ -43,8 +43,8 @@ input{width:100%;min-height:48px;border:1px solid #cfcfd6;border-radius:12px;pad
 .seg .on{background:var(--black);color:#fff}
 .step{display:flex;align-items:center;gap:4px}.step button{width:44px;border-radius:12px;background:var(--fill);font-size:22px;font-weight:600}
 .step b{min-width:62px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
-.grid{display:grid;grid-template-columns:36px repeat(6,1fr);gap:4px;align-items:center;font-size:13px;text-align:center}
-.grid button{background:#fff;border:1px solid #cfcfd6;border-radius:8px;font-size:13px}.grid .on{background:var(--green);color:#fff}
+.seg.dd{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.seg.dd button{padding:6px 0;line-height:1.2;min-height:52px}.seg.dd small{display:block;font-size:11px;font-weight:400;color:inherit}
+.dt{margin-top:16px;font-size:18px}.hh{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}.hh button{background:#fff;border:1px solid #cfcfd6;border-radius:10px;min-height:44px;font-size:16px}.hh .on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
 dialog{border:0;padding:0;width:100%;max-width:480px;max-height:92%;margin:auto auto 0;border-radius:24px 24px 0 0;background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.5)}
 #body{padding:20px 20px calc(28px + env(safe-area-inset-bottom,0px))}
