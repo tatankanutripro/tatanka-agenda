@@ -1,0 +1,94 @@
+/* TATANKA Agenda: parti usate sia dall'app dell'allenatore sia da quella del cliente */
+const $=i=>document.getElementById(i), E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const HOURS=[7,8,9,10,11,12,13,14,15,16,17,18,19,20], G=['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'], MAX=3;
+const PLANS={singola:{t:'Lezione singola',m:0},mensile:{t:'Mensile',m:1},trimestrale:{t:'Trimestrale',m:3},annuale:{t:'Annuale',m:12}};
+const PRESETS=[['Black Friday',30],['Natale',20],['Anno nuovo',20],['Prova estate',15],['Porta un amico',10]];
+const p2=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const D=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)};
+const add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)};
+const addM=(s,n)=>{const d=D(s),g=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(g,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
+const dow=s=>D(s).getDay(), today=()=>iso(new Date()), K=(d,h)=>d+'|'+p2(h), now=()=>K(today(),new Date().getHours());
+const nice=s=>s===today()?'oggi':s===add(today(),1)?'domani':G[dow(s)].toLowerCase()+' '+D(s).getDate()+' '+D(s).toLocaleDateString('it-IT',{month:'long'});
+const short=s=>D(s).getDate()+' '+D(s).toLocaleDateString('it-IT',{month:'long'});
+const eur=n=>Math.round(n)+' €', first=p=>p.name.split(' ')[0];
+
+const sortC=a=>[...a].sort((x,y)=>{const[i,j]=x.split('-'),[k,l]=y.split('-');return i-k||j-l});
+const cell=c=>{const[d,h]=c.split('-');return G[d]+' alle '+h};
+const B=(a,t,c='')=>`<button class="btn ${c}" data-a="${a}">${t}</button>`;
+const num=t=>{let n=String(t||'').replace(/[^\d+]/g,'');if(n.startsWith('+'))return n.slice(1);if(n.startsWith('00'))return n.slice(2);return n&&n.length<=10?'39'+n:n};
+const wa=(text,tel)=>`<a class="btn v wide" target="_blank" rel="noopener" href="https://wa.me/${num(tel)}?text=${encodeURIComponent(text)}">Apri WhatsApp</a>`;
+const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+const dec=t=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+const TTS='speechSynthesis'in window;
+const hush=()=>{if(TTS)speechSynthesis.cancel()};
+function say(t){if(!TTS)return;hush();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-').toLowerCase().startsWith('it'));u.lang='it-IT';if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}
+const local=()=>location.protocol==='file:'||['127.0.0.1','localhost'].includes(location.hostname);
+
+/* prezzi: c è il listino dell'allenatore */
+const cfgOn=c=>c.promo.on&&c.promo.to>=today();
+const cost=(c,plan,n,promo)=>Math.round(c.single*(PLANS[plan].m?n*PLANS[plan].m:1)*(1-(c.disc[plan]||0)/100)*(promo&&cfgOn(c)?1-c.promo.pct/100:1));
+const money=v=>Math.max(0,Math.min(1000,+v||0));
+/* listino compatto che viaggia nel link */
+const packCfg=(c,w,tel,pay)=>({w,m:tel,h:pay,g:c.gl,s:c.single,d:[c.disc.mensile,c.disc.trimestrale,c.disc.annuale],p:cfgOn(c)?[c.promo.name,c.promo.pct,c.promo.to]:0});
+const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||'').slice(0,20),h:String(o.h||'').slice(0,200),gl:o.g.filter(x=>Number.isInteger(x[0])&&x[0]>=0&&x[0]<500).map(([i,g])=>[i,String(g).slice(0,60)]),single:money(o.s),disc:{mensile:money(o.d[0]),trimestrale:money(o.d[1]),annuale:money(o.d[2])},promo:o.p&&/^\d{4}-\d\d-\d\d$/.test(o.p[2])?{on:true,name:String(o.p[0]).slice(0,40),pct:money(o.p[1]),to:o.p[2]}:{on:false,name:'',pct:0,to:'0'}});
+
+/* modulo: f è la bozza, c il listino, me=true quando lo compila il cliente */
+const blankForm=()=>({name:'',tel:'',group:'0',plan:'mensile',n:'8',avail:[],gyms:[]});
+const formHTML=(f,c,me)=>{const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="off" value="${E(f.name)}"><label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">
+  <label>In quale palestra?</label><p class="mut" style="margin-bottom:8px">Anche più di una</p><div class="seg">${c.gl.map(([i,g])=>`<button class="${f.gyms.includes(i)?'on':''}" aria-pressed="${f.gyms.includes(i)}" data-a="gym:${i}">${E(g)}</button>`).join('')}</div>
+  <label>${me?'Come ti vuoi allenare?':'Come si allena?'}</label>${seg('group',[['0','Da solo'],['1','Va bene anche in gruppo']])}
+  <label>Quante lezioni al mese?</label><div class="card row" style="justify-content:center"><div class="step"><button data-a="less:-1" aria-label="Una in meno">−</button><b style="font-size:26px">${f.n==='1'?8:f.n}</b><button data-a="less:1" aria-label="Una in più">+</button></div></div>
+  <label>${me?'Scegli il tuo pacchetto':'Quale pacchetto?'}</label>${cfgOn(c)?`<p class="mut">${E(c.promo.name)}: −${c.promo.pct}% già tolto, fino al ${short(c.promo.to)}</p>`:''}${Object.keys(PLANS).map(k=>{const m=PLANS[k].m,n=f.n==='1'?8:+f.n,a=cost(c,k,n,true),z=cost(c,k,n);return`<button class="opt ${f.plan===k?'on':''}" aria-pressed="${f.plan===k}" data-a="set:plan:${k}"><span class="g"><b>${PLANS[k].t}</b><span>${m?n*m+' lezioni, '+eur(a/(n*m))+' l’una':'Paghi ogni volta'}</span></span>${a<z?`<s class="mut">${eur(z)}</s>`:''}<b>${eur(a)}</b></button>`}).join('')}
+  <label>Quando ${me?'puoi':'può'} venire?</label><p class="mut" style="margin-bottom:8px">Tocca tutte le ore libere${me?'':'. Restano salvate anche se sparisce per mesi'}.</p>
+  <div class="grid"><span></span>${[1,2,3,4,5,6].map(d=>`<b>${G[d].slice(0,3)}</b>`).join('')}${HOURS.map(h=>`<span>${h}</span>`+[1,2,3,4,5,6].map(d=>{const c=d+'-'+h,on=f.avail.includes(c);return`<button class="${on?'on':''}" data-a="cell:${c}" aria-pressed="${on}" aria-label="${cell(c)}">${on?'✓':''}</button>`}).join('')).join('')}</div>
+  <p id="err" role="alert" style="color:#a81f1f;font-weight:600;margin-top:12px"></p>${B('saveP',me?'Invia a '+E(c.w):f.id?'Salva':'Salva e trova il turno','r wide')}`};
+const formOps=(get,redraw)=>{const rd=()=>{if($('fn'))get().name=$('fn').value;if($('ft'))get().tel=$('ft').value},flip=(k,v)=>{rd();const a=get()[k];get()[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v];redraw()};return{
+_read:rd,gym(i){flip('gyms',+i)},cell(c){flip('avail',c)},
+set(k,v){rd();get()[k]=v;if(k==='plan'&&v!=='singola'&&get().n==='1')get().n='8';redraw()},
+less(v){rd();const f=get();f.n=String(Math.min(30,Math.max(2,(f.n==='1'?8:+f.n)+ +v)));if(f.plan==='singola')f.plan='mensile';redraw()}}};
+function readForm(f,me){
+  const bad=t=>{$('err').textContent=t;return null},name=f.name.trim();
+  if(!name)return bad('Scrivi il nome.');if(me&&num(f.tel).length<8)return bad('Scrivi il tuo numero di telefono.');if(!f.gyms.length)return bad('Scegli almeno una palestra.');if(!f.avail.length)return bad('Tocca almeno un’ora libera.');
+  return{name,tel:f.tel.trim(),group:f.group==='1',plan:f.plan,n:f.plan==='singola'?1:+f.n,avail:f.avail,gyms:f.gyms};
+}
+
+/* ---------- posta cifrata ----------
+   Nessun account: quattro server pubblici (rete Nostr) fanno da postino, basta che uno funzioni.
+   Ogni app ha una casella (t) e una chiave. Il contenuto lo legge solo chi ha la chiave. I messaggi scadono dopo 30 giorni. */
+const RELAYS=['wss://nos.lol','wss://relay.primal.net','wss://offchain.pub','wss://relay.snort.social'],MONTH=30*86400,sec=()=>Math.floor(Date.now()/1000);
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,''),un=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const EC={name:'ECDH',namedCurve:'P-256'},sub=globalThis.crypto&&crypto.subtle,rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const okBox=t=>/^[0-9a-f]{64}$/.test(t),okKey=k=>/^[\w-]{87}$/.test(k),okId=i=>/^[0-9a-f]{32}$/.test(i);
+const aes=(priv,pub,u)=>sub.deriveKey({name:'ECDH',public:pub},priv,{name:'AES-GCM',length:256},false,[u]);
+async function newBox(){const k=await sub.generateKey(EC,true,['deriveKey']),j=await sub.exportKey('jwk',k.privateKey);return{t:rnd(32),priv:{kty:'EC',crv:'P-256',d:j.d,x:j.x,y:j.y,ext:true},pub:b64(await sub.exportKey('raw',k.publicKey))}}
+const lib=()=>globalThis.NostrTools?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/nostr-tools@2.7.2/lib/nostr.bundle.js';e.integrity='sha384-YUdjSvJQpzJUf1TiIR0LmkbTEGWdiZTiXN67W157lg3vEmBHg+LEkaJ5J0AI9BG7';e.crossOrigin='anonymous';e.onload=ok;e.onerror=no;document.head.append(e)});
+const post=(u,ev)=>new Promise((ok,no)=>{const w=new WebSocket(u),t=setTimeout(()=>{w.close();no()},12000);w.onopen=()=>w.send(JSON.stringify(['EVENT',ev]));w.onerror=()=>{clearTimeout(t);no()};w.onmessage=m=>{const d=JSON.parse(m.data);if(d[0]==='OK'&&d[1]===ev.id){clearTimeout(t);w.close();d[2]?ok():no()}}});
+async function send(o,t,key){
+  if(!sub)throw 0;await lib();
+  const k=await sub.generateKey(EC,false,['deriveKey']),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await sub.encrypt({name:'AES-GCM',iv},await aes(k.privateKey,await sub.importKey('raw',un(key),EC,false,[]),'encrypt'),new TextEncoder().encode(JSON.stringify(o)));
+  const N=NostrTools,ev=N.finalizeEvent({kind:4,created_at:sec(),tags:[['p',t],['expiration',String(sec()+MONTH)]],content:[b64(await sub.exportKey('raw',k.publicKey)),b64(iv),b64(ct)].join('.')},N.generateSecretKey());
+  await Promise.any(RELAYS.map(u=>post(u,ev)));
+}
+async function unlock(content,priv){const[e,iv,ct]=content.split('.'),key=await aes(await sub.importKey('jwk',priv,EC,false,['deriveKey']),await sub.importKey('raw',un(e),EC,false,[]),'decrypt');return JSON.parse(new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:un(iv)},key,un(ct))))}
+/* ascolta una casella: onMsg(evento), onState(in linea sì/no) */
+function tune(t,onMsg,onState){
+  let ws=[],off=false;
+  const go=()=>{if(off)return;const old=ws;ws=[];old.forEach(w=>w.close());
+    ws=RELAYS.map(u=>{const w=new WebSocket(u);
+      w.onopen=()=>{w.send(JSON.stringify(['REQ','a',{kinds:[4],'#p':[t],since:sec()-MONTH,limit:200}]));onState(true)};
+      w.onmessage=m=>{try{const d=JSON.parse(m.data);if(d[0]==='EVENT')onMsg(d[2])}catch{}};
+      w.onclose=()=>{if(!ws.includes(w))return;onState(ws.some(x=>x.readyState===1));if(!ws.some(x=>x.readyState<2))setTimeout(()=>!document.hidden&&ws.includes(w)&&go(),5000)};return w})};
+  go();return{go,stop(){off=true;const o=ws;ws=[];o.forEach(w=>w.close())}};
+}
+
+/* ---------- memoria ----------
+   Doppia copia: TATANKA Nutrition sta sullo stesso indirizzo e il suo "ricomincia da capo" svuota localStorage. La seconda copia resta. */
+const store=globalThis.indexedDB?new Promise(ok=>{const r=indexedDB.open('tatanka-agenda',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)}).catch(()=>null):Promise.resolve(null);
+const keep=(k,v)=>{let ok=true;try{localStorage.setItem(k,v)}catch{ok=false}store.then(d=>d&&d.transaction('kv','readwrite').objectStore('kv').put(v,k)).catch(()=>{});return ok};
+const recover=()=>Promise.race([new Promise(ok=>setTimeout(ok,2000)),store.then(d=>d&&new Promise(ok=>{const r=d.transaction('kv').objectStore('kv').openCursor();r.onerror=()=>ok();r.onsuccess=()=>{const c=r.result;if(!c)return ok();try{if(localStorage.getItem(c.key)===null)localStorage.setItem(c.key,c.value)}catch{}c.continue()}}))]).catch(()=>{});
+
+/* come si paga: un tocco scrive la riga, l'allenatore completa */
+const PAYS=[['Contanti','Contanti, a mano'],['Postepay','Postepay, numero carta: '],['Bonifico','Bonifico, IBAN: '],['PayPal','PayPal: '],['Satispay','Satispay: ']];
+const payBox=v=>`<div class="seg">${PAYS.map((x,i)=>`<button type="button" data-a="payAdd:${i}">+ ${x[0]}</button>`).join('')}</div><textarea id="how" maxlength="200" aria-label="Come ti pagano" placeholder="Tocca qui sopra, poi completa">${E(v)}</textarea>`;

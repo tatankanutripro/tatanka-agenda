@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Allenamenti">
+<link rel="apple-touch-icon" href="icon_192.png">
+<link rel="icon" href="icon_192.png">
+<title>I miei allenamenti</title>
+<link rel="stylesheet" href="comune.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status" hidden></div>
+<dialog id="sheet"><div id="body"></div></dialog>
+<script src="comune.js"></script>
+<script>
+{
+/* App del cliente. Qui ci sono solo i dati di questa persona: quelli degli altri non arrivano mai su questo telefono. */
+const LAST='tatanka-cliente-ultimo',key=t=>'tatanka-cliente-'+t;
+let ME=null,draft=null,view='home',radio=null,tt,all=false;
+const save=()=>{keep(key(ME.t),JSON.stringify(ME));keep(LAST,ME.t)};
+const load=t=>{try{return JSON.parse(localStorage.getItem(key(t)))}catch{return null}};
+const open=h=>{$('body').innerHTML='<button class="x" data-a="close" aria-label="Chiudi">×</button>'+h;if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0};
+const close=()=>$('sheet').open&&$('sheet').close();
+const toast=t=>{$('toast').innerHTML=`<span>${E(t)}</span>`;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,5000)};
+const who=()=>E(ME.c.w),write=(t,text,c='')=>`<a class="btn wide ${c}" target="_blank" rel="noopener" href="https://wa.me/${num(ME.c.m)}?text=${encodeURIComponent(text)}">${t}</a>`;
+const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="how">Aiuto</button></div></header>`;
+const pack=(plan,n)=>PLANS[plan].t+(plan==='singola'?'':', '+n+' lezioni al mese');
+const STEPS=()=>['Scegli la palestra, il pacchetto e quante lezioni vuoi al mese. Il prezzo è già scritto.','Tocca tutte le ore in cui sei libero. Diventano verdi.','Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. Se non puoi venire, tocca Non posso.'];
+
+function draw(){
+  if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
+  const s=ME.snap,hi=head('Ti alleni con '+who(),'Ciao '+E(ME.data.name.split(' ')[0]));
+  const ask=ME.ask?`<div class="card"><b>${ME.unsent?'Non ancora inviato':ME.no?'Richiesta non accettata':'Aspetti la conferma di '+who()}</b><p>${pack(ME.ask.plan,ME.ask.n)}</p>${ME.unsent?B('retry','Riprova a inviare','r wide'):ME.no?'<p class="mut">Scrivigli per trovare un’altra soluzione.</p>':write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}! Ti ho mandato la mia scelta dall’app: ${pack(ME.ask.plan,ME.ask.n)}.`,'v')+'<p class="mut" style="margin-top:10px">Così gli suona il telefono. Il messaggio è già scritto.</p>'}</div>`:'';
+  const foot=`<div style="padding:16px">${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
+  if(!s){$('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+foot;return}
+  const outs=ME.outs.filter(x=>K(...x)>=now()),nx=s.next.filter(l=>K(l[0],l[1])>now()),paid=ME.paid&&Date.now()-ME.paid<864e5;
+  $('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+
+  (s.due?`<h2>Da pagare</h2><div class="card"><b style="font-size:26px">${eur(s.due[0])}</b><b style="display:block;margin-top:8px">Come paghi</b><p style="white-space:pre-line;overflow-wrap:anywhere;user-select:text">${ME.c.h?E(ME.c.h):'Chiedi a '+who()+' come preferisce.'}</p>${ME.c.h?B('copy','Copia','wide'):''}${paid?`<p class="mut" style="margin-top:8px">Hai detto che hai pagato. ${who()} deve confermare.</p>`:B('pay','Ho pagato','v wide')}</div>`:'')+
+  `<h2>Le tue lezioni</h2>`+((all?nx:nx.slice(0,4)).map(([d,h,g])=>{const o=outs.some(x=>x[0]===d&&x[1]===h);return`<div class="card row"><div class="g"><b>${nice(d)} alle ${h}:00</b><span style="display:block">${o?'Hai avvisato che non vieni':E(g)}</span></div>${o?'':B(`out:${d}:${h}`,'Non posso')}</div>`}).join('')||`<div class="card mut">${s.active?'Nessuna lezione fissata. '+who()+' la aggiunge e la vedi qui.':'Sei in pausa. Quando vuoi tornare, scrivi a '+who()+'.'}</div>`)+(nx.length>4&&!all?`<div style="padding:0 16px">${B('all','Mostra tutte','wide')}</div>`:'')+
+  (s.active&&s.plan!=='singola'?`<h2>Il tuo pacchetto</h2><div class="card"><b>Ti restano ${s.left} lezioni su ${s.n}</b><p class="mut">${PLANS[s.plan].t}. Da usare entro il ${short(s.end)}. Se ne salti una, la recuperi entro quella data.</p></div>`:'')+
+  foot;
+}
+const base=()=>({...ME.data,cid:ME.cid,re:{t:ME.box.t,k:ME.box.pub},seen:cost(ME.c,ME.data.plan,ME.data.n,true),offer:cfgOn(ME.c)?ME.c.promo.name:'',at:ME.at});
+/* le cose da spedire restano in coda finché un postino non le prende: niente si perde se manca la rete */
+let sending=false;
+async function flush(){
+  if(sending)return;sending=true;
+  while(ME.queue.length){const o=ME.queue[0];try{await send(o,ME.t,ME.k);ME.queue.shift();if(!o.k)ME.unsent=false;save()}catch{sending=false;if(ME.queue.some(x=>!x.k))ME.unsent=true;save();draw();return false}}
+  sending=false;draw();return true;
+}
+async function got(m){
+  if(!m||ME.seen.includes(m.id))return;ME.seen=[...ME.seen,m.id].slice(-300);
+  let o;try{o=await unlock(m.content,ME.box.priv)}catch{return save()}
+  const at=+o.at||0;
+  if(o.k==='no'){if(ME.ask&&o.ref===ME.at){ME.no=true;save();if(view==='home')draw()}return}
+  if(o.k!=='snap'||at<=(ME.snap?ME.snap.at:0))return save();
+  try{
+    const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',day=d=>/^\d{4}-\d\d-\d\d$/.test(d);
+    ME.c=openCfg(o.c);
+    ME.snap={at,active:!!o.active,plan,n:+o.n||1,left:+o.left||0,end:day(o.end)?o.end:today(),next:o.next.filter(l=>day(l[0])&&HOURS.includes(l[1])).map(l=>[l[0],l[1],String(l[2])]),due:o.due?[+o.due[0]||0]:0};
+    if(!ME.snap.due)ME.paid=0;
+    ME.outs=ME.outs.filter(x=>ME.snap.next.some(l=>l[0]===x[0]&&l[1]===x[1]));
+    if(ME.ask&&ME.ask.plan===plan&&(plan==='singola'||ME.ask.n===ME.snap.n)){ME.ask=null;ME.no=false}
+    if(!ME.ask)ME.data={name:String(o.name),tel:String(o.tel||''),group:!!o.group,plan,n:ME.snap.n,avail:o.avail.filter(c=>/^[1-6]-\d{1,2}$/.test(c)),gyms:o.gyms.filter(Number.isInteger)};
+    save();if(view==='home')draw();
+  }catch{}
+}
+const A={
+close,home(){view='home';draw();scrollTo(0,0)},
+how(){const h=STEPS();open(`<h3>Come funziona</h3>${h.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${E(x)}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Vedi solo le tue cose. Qui non servono password e non si paga dall’app.</p>${TTS?B('voice','Ascolta','r wide'):''}`)},
+voice(){say(STEPS().join(' Poi: '))},
+edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
+async saveP(){
+  A._read();const d=readForm(draft,true);if(!d)return;
+  const s=ME.snap,same=s&&s.plan===d.plan&&(d.plan==='singola'||s.n===d.n);
+  ME.data=d;ME.at=Date.now();ME.no=false;ME.unsent=false;ME.ask=same?null:{plan:d.plan,n:d.n};
+  ME.queue=ME.queue.filter(x=>x.k);ME.queue.push(base());save();
+  $('app').innerHTML=head('Un attimo','Invio in corso…')+'<div class="card" style="margin-top:16px">Non chiudere la pagina.</div>';scrollTo(0,0);
+  view='home';tuneIn();toast(await flush()===false?'Non è partito. Controlla la rete e riprova':'Inviato a '+ME.c.w);
+},
+async retry(){toast(await flush()===false?'Ancora niente rete. Riprova tra poco':'Inviato a '+ME.c.w)},
+out(d,h){open(`<h3>Non puoi venire?</h3><p>${nice(d)} alle ${h}:00. ${who()} libera il tuo posto. Dall’app non puoi riprenderlo.</p>${B(`outOk:${d}:${h}`,'Sì, non vengo','r wide')}${B('close','No, vengo','wide')}`)},
+async outOk(d,h){h=+h;ME.outs.push([d,h]);ME.queue.push({k:'out',cid:ME.cid,d,h,at:Date.now()});save();draw();
+  open(`<h3>Va bene</h3><p>${who()} lo vede nella sua app.${d<=add(today(),1)?' Manca poco: avvisalo anche su WhatsApp.':''}</p>${write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}. Non riesco a venire ${nice(d)} alle ${h}:00. Possiamo recuperare?`,'v')}`);await flush()},
+copy(){navigator.clipboard.writeText(ME.c.h).then(()=>toast('Copiato'),()=>toast('Tieni premuto sul testo per copiarlo'))},
+all(){all=true;draw()},
+async pay(){ME.paid=Date.now();ME.queue.push({k:'pay',cid:ME.cid,at:Date.now()});save();draw();toast(await flush()===false?'Partirà appena torna la rete':'Fatto: '+ME.c.w+' deve confermare')},
+/* L'icona sulla schermata Home su iPhone ha una memoria sua: per questo, solo mentre la finestra è aperta, l'indirizzo contiene anche la chiave di questa persona. */
+home1(){const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
+  open(`<h3>Mettila sulla schermata Home</h3>${(/iPhone|iPad/.test(navigator.userAgent)?['Tocca il tasto Condividi, il quadrato con la freccia.','Scegli “Aggiungi alla schermata Home”.','Da adesso aprila da lì.']:['Tocca i tre puntini in alto a destra.','Scegli “Aggiungi a schermata Home”.','Da adesso aprila da lì.']).map((x,i)=>`<div class="how"><i>${i+1}</i><p>${x}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Fallo adesso, con questa finestra aperta. Non mandare questa pagina ad altri: è solo tua.</p>`);
+  $('sheet').addEventListener('close',()=>history.replaceState(null,'',h||location.pathname),{once:true})}
+};
+Object.assign(A,formOps(()=>draft,draw));
+function tuneIn(){if(!sub)return;if(radio)radio.go();else radio=tune(ME.box.t,got,v=>{if(v&&ME.queue.length)flush()})}
+async function boot(){
+  if(radio){radio.stop();radio=null}
+  try{
+    const m=location.hash.match(/^#m=([\w-]+)(?:&i=([\w-]+))?$/);let t=null;try{t=localStorage.getItem(LAST)}catch{}
+    if(m){const o=dec(m[1]);if(!okBox(o.t)||!okKey(o.k))throw 0;const c=openCfg(o);ME=load(o.t);
+      if(!ME){if(!sub)throw 0;ME={t:o.t,k:o.k,cid:rnd(16),box:await newBox(),c,data:null,snap:null,ask:null,at:0,outs:[],queue:[],seen:[]};
+        if(m[2]){const i=dec(m[2]);if(okId(i.cid)&&okBox(i.box.t)&&okKey(i.box.pub))Object.assign(ME,{cid:i.cid,box:i.box,data:i.data,ask:i.ask,at:+i.at||0})}save()}
+      else if(!ME.snap||cfgOn(c))ME.c=c;
+      if(m[2])history.replaceState(null,'','#m='+m[1]);
+    }else if(t)ME=load(t);
+  }catch{ME=null}
+  if(!ME)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Ti serve il tuo link</h1></header><div class="card" style="margin-top:16px"><p>Apri il link che ti ha mandato il tuo allenatore. Se non funziona, chiedigli di mandartelo di nuovo.</p></div>');
+  lib().catch(()=>{});
+  if(ME.data){view='home';draw();tuneIn();if(ME.queue.length)flush()}else{draft=blankForm();view='form';draw()}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');A[f](...a)}else if(e.target===$('sheet'))close()});
+$('sheet').addEventListener('close',hush);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&ME.data){if(view==='home')draw();tuneIn()}});
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#m='))boot()});
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+recover().then(boot);
+}
+</script>
+</body>
+</html>
