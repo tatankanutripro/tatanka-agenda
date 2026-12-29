@@ -1,6 +1,6 @@
 /* TATANKA Agenda: parti usate sia dall'app dell'allenatore sia da quella del cliente */
 const $=i=>document.getElementById(i), E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const HOURS=Array.from({length:28},(_,i)=>7+i/2), G=['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'], MAX=3;
+const HOURS=Array.from({length:47},(_,i)=>i/2), WK=[1,2,3,4,5,6,0], G=['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'], MAX=3;
 const PLANS={singola:{t:'Lezione singola',m:0},mensile:{t:'Mensile',m:1},trimestrale:{t:'Trimestrale',m:3},annuale:{t:'Annuale',m:12}};
 const PRESETS=[['Black Friday',30],['Natale',20],['Anno nuovo',20],['Prova estate',15],['Porta un amico',10]];
 const p2=n=>String(n).padStart(2,'0');
@@ -15,7 +15,7 @@ const nice=s=>s===today()?'oggi':s===add(today(),1)?'domani':G[dow(s)].toLowerCa
 const short=s=>D(s).getDate()+' '+D(s).toLocaleDateString('it-IT',{month:'long'});
 const eur=n=>Math.round(n)+' €', first=p=>p.name.split(' ')[0];
 
-const sortC=a=>[...a].sort((x,y)=>{const[i,j]=x.split('-'),[k,l]=y.split('-');return i-k||j-l});
+const sortC=a=>[...a].sort((x,y)=>{const[i,j]=x.split('-'),[k,l]=y.split('-');return(+i||7)-(+k||7)||j-l});
 const cell=c=>{const[d,h]=c.split('-');return G[d]+' alle '+hm(h)};
 const B=(a,t,c='')=>`<button class="btn ${c}" data-a="${a}">${t}</button>`;
 const num=t=>{let n=String(t||'').replace(/[^\d+]/g,'');if(n.startsWith('+'))return n.slice(1);if(n.startsWith('00'))return n.slice(2);return n&&n.length<=10?'39'+n:n};
@@ -33,7 +33,7 @@ const yearHTML=(di,fn)=>{const t=today(),[Y,M]=t.split('-').map(Number);let o=''
 const TTS='speechSynthesis'in window;
 const hush=()=>{if(TTS)speechSynthesis.cancel();const v=document.getElementById('film');if(v)v.pause()};
 /* video guida: si apre da solo la prima volta, poi resta sempre nel tasto in alto */
-const filmHTML=(k,primo)=>`<h3>${primo?'Prima guarda come si usa':'Come si usa'}</h3><p class="mut">Dura un minuto e mezzo. Alza il volume.</p><video id="film" src="video-${k}.mp4" poster="video-${k}.jpg" controls playsinline preload="none"></video><p id="filmno" class="no" hidden>Il video non parte. Controlla internet e riprova.</p><div id="filmgo">${B('play','Fai partire il video','r wide')}</div><div id="filmend">${B('close',primo?'Lo guardo dopo':'Chiudi','wide')}</div>${primo?'<p class="mut" style="margin-top:8px">Lo ritrovi quando vuoi: tasto '+(k==='cliente'?'Aiuto':'Guida')+', in alto a destra.</p>':''}`;
+const filmHTML=(k,primo)=>`<h3>${primo?'Prima guarda come si usa':'Come si usa'}</h3><p class="mut">Dura meno di due minuti. Alza il volume.</p><video id="film" src="video-${k}.mp4" poster="video-${k}.jpg" controls playsinline preload="none"></video><p id="filmno" class="no" hidden>Il video non parte. Controlla internet e riprova.</p><div id="filmgo">${B('play','Fai partire il video','r wide')}</div><div id="filmend">${B('close',primo?'Lo guardo dopo':'Chiudi','wide')}</div>${primo?'<p class="mut" style="margin-top:8px">Lo ritrovi quando vuoi: tasto '+(k==='cliente'?'Aiuto':'Guida')+', in alto a destra.</p>':''}`;
 document.addEventListener('error',e=>{if(e.target.id==='film')document.getElementById('filmno').hidden=false},true);
 document.addEventListener('ended',e=>{if(e.target.id==='film'){const b=document.querySelector('#filmend .btn');b.textContent='Ho capito, inizio';b.classList.add('v')}},true);
 document.addEventListener('play',e=>{if(e.target.id==='film')document.getElementById('filmgo').hidden=true},true);
@@ -42,15 +42,15 @@ const primaVolta=k=>{const n='tatanka-film-'+k;try{if(localStorage.getItem(n))re
 function say(t){if(!TTS)return;hush();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-').toLowerCase().startsWith('it'));u.lang='it-IT';if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}
 const local=()=>location.protocol==='file:'||['127.0.0.1','localhost'].includes(location.hostname);
 
-/* orari di chi allena: ore[giorno] = 0 (non allena) oppure [dalle, alle] oppure [dalle, alle, pausa dalle, pausa alle].
-   Senza orari scelti vale tutto. La lezione dura un'ora e deve finire dentro l'orario. */
-const ORA0=7,ORA1=21.5,mezz=n=>typeof n==='number'&&n>=ORA0&&n<=ORA1&&n%.5===0;
-const apre=(o,d,h)=>!o||!!o[d]&&+h>=o[d][0]&&+h+1<=o[d][1]&&!(o[d].length===4&&+h<o[d][3]&&+h+1>o[d][2]);
-const apreC=(o,c)=>apre(o,+c[0],+c.slice(2)),giorni=o=>[1,2,3,4,5,6].filter(d=>HOURS.some(h=>apre(o,d,h)));
-const okOre=o=>{if(!Array.isArray(o)||o.length!==7)return null;const r=o.map((x,i)=>i&&Array.isArray(x)&&(x.length===2||x.length===4)&&x.every(mezz)&&x.every((n,j)=>!j||(j===2?n>=x[0]:n>x[j-1]))&&(x.length===2||x[3]<=x[1])?x:0);return giorni(r).length?r:null};
+/* orari di chi allena: ore[giorno, 0 = domenica] = 0 (non allena) oppure [dalle, alle] oppure [dalle, alle, pausa dalle, pausa alle].
+   Senza orari scelti vale DEF. La lezione dura un'ora e deve finire dentro l'orario. */
+const ORA0=0,ORA1=24,DEF=[0,1,2,3,4,5,6].map(d=>d?[7,21.5]:0),mezz=n=>typeof n==='number'&&n>=ORA0&&n<=ORA1&&n%.5===0;
+const apre=(o,d,h)=>(o=o||DEF,!!o[d])&&+h>=o[d][0]&&+h+1<=o[d][1]&&!(o[d].length===4&&+h<o[d][3]&&+h+1>o[d][2]);
+const apreC=(o,c)=>apre(o,+c[0],+c.slice(2)),giorni=o=>WK.filter(d=>HOURS.some(h=>apre(o,d,h)));
+const okOre=o=>{if(!Array.isArray(o)||o.length!==7)return null;const r=o.map((x,i)=>Array.isArray(x)&&(x.length===2||x.length===4)&&x.every(mezz)&&x.every((n,j)=>!j||(j===2?n>=x[0]:n>x[j-1]))&&(x.length===2||x[3]<=x[1])?x:0);return giorni(r).length?r:null};
 const oreT=x=>x?`dalle ${hm(x[0])} alle ${hm(x[1])}${x.length===4?`, pausa ${hm(x[2])}-${hm(x[3])}`:''}`:'non allena';
 /* giorni uguali di fila stanno su una riga sola */
-const oreHTML=o=>{const r=[];for(let d=1;d<7;d++){const t=oreT(o[d]),l=r[r.length-1];if(l&&l.t===t)l.b=d;else r.push({a:d,b:d,t,on:o[d]})}return r.filter(x=>x.on).map(x=>`<p><b>${G[x.a]}${x.b>x.a?(x.b===x.a+1?' e ':' - ')+G[x.b].toLowerCase():''}</b><br>${x.t}</p>`).join('')};
+const oreHTML=o=>{const r=[];WK.forEach((d,i)=>{const t=oreT(o[d]),l=r[r.length-1];if(l&&l.t===t){l.b=d;l.n++}else r.push({a:d,b:d,n:1,t,on:o[d]})});return r.filter(x=>x.on).map(x=>`<p><b>${G[x.a]}${x.n>1?(x.n===2?' e ':' - ')+G[x.b].toLowerCase():''}</b><br>${x.t}</p>`).join('')};
 
 /* prezzi: c è il listino dell'allenatore */
 const cfgOn=c=>c.promo.on&&c.promo.to>=today();
@@ -63,20 +63,20 @@ const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||
 /* modulo: f è la bozza, c il listino, me=true quando lo compila il cliente */
 const blankForm=()=>({name:'',tel:'',group:'0',plan:'mensile',n:'8',avail:[],gyms:[]});
 /* giorno aperto nel modulo: se quel giorno non si allena, il primo utile */
-const dayF=(f,c)=>{const g=giorni(c.ore);return g.includes(+f.day)?+f.day:g[0]||1};
+const dayF=(f,c)=>{const g=giorni(c.ore);return g.includes(+f.day)?+f.day:g[0]??1};
 const formHTML=(f,c,me)=>{const fd=dayF(f,c),gg=giorni(c.ore),av=f.avail.filter(x=>apreC(c.ore,x)),via=f.avail.length-av.length;const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="off" value="${E(f.name)}"><label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">
   <label>In quale palestra?</label><p class="mut" style="margin-bottom:8px">Anche più di una</p><div class="seg">${c.gl.map(([i,g])=>`<button class="${f.gyms.includes(i)?'on':''}" aria-pressed="${f.gyms.includes(i)}" data-a="gym:${i}">${E(g)}</button>`).join('')}</div>
   <label>${me?'Come ti vuoi allenare?':'Come si allena?'}</label>${seg('group',[['0','Da solo'],['1','Va bene anche in gruppo']])}
   <label>Quante lezioni al mese?</label><div class="card row" style="justify-content:center"><div class="step"><button data-a="less:-1" aria-label="Una in meno">−</button><b style="font-size:26px">${f.n==='1'?8:f.n}</b><button data-a="less:1" aria-label="Una in più">+</button></div></div>
   <label>${me?'Scegli il tuo pacchetto':'Quale pacchetto?'}</label>${cfgOn(c)?`<p class="mut">${E(c.promo.name)}: −${c.promo.pct}% già tolto, fino al ${short(c.promo.to)}</p>`:''}${Object.keys(PLANS).map(k=>{const m=PLANS[k].m,n=f.n==='1'?8:+f.n,a=cost(c,k,n,true),z=cost(c,k,n);return`<button class="opt ${f.plan===k?'on':''}" aria-pressed="${f.plan===k}" data-a="set:plan:${k}"><span class="g"><b>${PLANS[k].t}</b><span>${m?n*m+' lezioni, '+eur(a/(n*m))+' l’una':'Paghi ogni volta'}</span></span>${a<z?`<s class="mut">${eur(z)}</s>`:''}<b>${eur(a)}</b></button>`}).join('')}
   <label>Quando ${me?'puoi':'può'} venire?</label><p class="mut" style="margin-bottom:8px">Scegli un giorno, poi tocca gli orari. Ripeti per gli altri giorni.${me?(c.ore?' Vedi solo le ore in cui '+E(c.w)+' allena.':''):' Restano salvati anche se sparisce per mesi.'}</p>${via?`<p class="no" style="margin-bottom:8px">${me?`${via===1?'Un orario che avevi scelto non c’è':'Alcuni orari che avevi scelto non ci sono'} più: ${E(c.w)} non allena a quell’ora. Scegline altri.`:'Alcuni suoi orari sono fuori da quando alleni, quindi qui non li vedi.'}</p>`:''}
-  <div class="seg dd" style="grid-template-columns:repeat(${gg.length},minmax(0,1fr))" role="group" aria-label="Giorno">${gg.map(d=>{const n=av.filter(c=>c[0]==d).length;return`<button class="${fd===d?'on':''}" data-a="set:day:${d}" aria-pressed="${fd===d}">${G[d].slice(0,3)}<small>${n?n+(n===1?' orario':' orari'):'–'}</small></button>`}).join('')}</div>
+  <div class="seg dd" style="grid-template-columns:repeat(${gg.length},minmax(0,1fr))" role="group" aria-label="Giorno">${gg.map(d=>{const n=av.filter(c=>c[0]==d).length;return`<button class="${fd===d?'on':''}" data-a="set:day:${d}" aria-pressed="${fd===d}">${G[d].slice(0,3)}<small>${n?n+(gg.length>6?'':n===1?' orario':' orari'):'–'}</small></button>`}).join('')}</div>
   <p class="dt"><b>${G[fd]}</b>: a che ora ${me?'puoi':'può'} iniziare?</p>${[['Mattina',0,12],['Pomeriggio',12,18],['Sera',18,24]].filter(([,a,z])=>HOURS.some(h=>h>=a&&h<z&&apre(c.ore,fd,h))).map(([t,a,z])=>`<p class="mut" style="margin-top:10px">${t}</p><div class="hh">${HOURS.filter(h=>h>=a&&h<z&&apre(c.ore,fd,h)).map(h=>{const k=fd+'-'+h,on=f.avail.includes(k);return`<button class="${on?'on':''}" data-a="cell:${k}" aria-pressed="${on}" aria-label="${cell(k)}">${hm(h)}</button>`}).join('')}</div>`).join('')}
   ${av.some(c=>c[0]==fd)?B('allDays','Stessi orari tutti i giorni','wide'):''}
-  ${av.length?`<div class="card"><b>${me?'Hai scelto':'Può venire'}</b>${[1,2,3,4,5,6].map(d=>[d,sortC(av).filter(c=>c[0]==d)]).filter(x=>x[1].length).map(([d,l])=>`<p>${G[d]}: ${l.map(c=>hm(c.slice(2))).join(', ')}</p>`).join('')}</div>`:''}
+  ${av.length?`<div class="card"><b>${me?'Hai scelto':'Può venire'}</b>${WK.map(d=>[d,sortC(av).filter(c=>c[0]==d)]).filter(x=>x[1].length).map(([d,l])=>`<p>${G[d]}: ${l.map(c=>hm(c.slice(2))).join(', ')}</p>`).join('')}</div>`:''}
   <p id="err" role="alert" style="color:#a81f1f;font-weight:600;margin-top:12px"></p>${B('saveP',me?'Invia a '+E(c.w):f.id?'Salva':'Salva e trova il turno','r wide')}`};
 const formOps=(get,redraw,cfg)=>{const rd=()=>{if($('fn'))get().name=$('fn').value;if($('ft'))get().tel=$('ft').value},flip=(k,v)=>{rd();const a=get()[k];get()[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v];redraw()};return{
-_read:rd,gym(i){flip('gyms',+i)},cell(c){flip('avail',c)},allDays(){rd();const f=get(),o=cfg().ore,d=dayF(f,cfg()),l=f.avail.filter(c=>c[0]==d).map(c=>c.slice(2));f.avail=[1,2,3,4,5,6].flatMap(x=>l.map(h=>x+'-'+h)).filter(c=>apreC(o,c));redraw()},
+_read:rd,gym(i){flip('gyms',+i)},cell(c){flip('avail',c)},allDays(){rd();const f=get(),o=cfg().ore,d=dayF(f,cfg()),l=f.avail.filter(c=>c[0]==d).map(c=>c.slice(2));f.avail=WK.flatMap(x=>l.map(h=>x+'-'+h)).filter(c=>apreC(o,c));redraw()},
 set(k,v){rd();get()[k]=v;if(k==='plan'&&v!=='singola'&&get().n==='1')get().n='8';redraw()},
 less(v){rd();const f=get();f.n=String(Math.min(30,Math.max(2,(f.n==='1'?8:+f.n)+ +v)));if(f.plan==='singola')f.plan='mensile';redraw()}}};
 function readForm(f,me,o){

@@ -80,7 +80,7 @@ async function got(m){
     if(!ME.snap.due)ME.paid=0;
     ME.outs=ME.outs.filter(x=>ME.snap.next.some(l=>l[0]===x[0]&&l[1]===x[1]));
     if(ME.ask&&ME.ask.plan===plan&&(plan==='singola'||ME.ask.n===ME.snap.n)){ME.ask=null;ME.no=false}
-    if(!ME.ask)ME.data={name:String(o.name),tel:String(o.tel||''),group:!!o.group,plan,n:ME.snap.n,avail:o.avail.filter(c=>/^[1-6]-\d{1,2}(\.5)?$/.test(c)),gyms:o.gyms.filter(Number.isInteger)};
+    if(!ME.ask)ME.data={name:String(o.name),tel:String(o.tel||''),group:!!o.group,plan,n:ME.snap.n,avail:o.avail.filter(c=>/^[0-6]-\d{1,2}(\.5)?$/.test(c)),gyms:o.gyms.filter(Number.isInteger)};
     save();if(view!=='form')draw();
   }catch{}
 }

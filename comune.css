@@ -33,7 +33,7 @@ nav svg{display:block;margin:0 auto 3px;width:24px;height:24px;fill:none;stroke:
 nav button{position:relative}.bdg{position:absolute;top:5px;left:calc(50% + 6px);min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--red);color:#fff;font:700 13px/20px sans-serif}
 .how{display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--sep)}.how i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--red);color:#fff;font:700 17px/34px sans-serif;text-align:center}
 nav [aria-current]{color:var(--red)}
-.days{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:14px 16px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;padding:14px 16px}
 .days button{background:#fff;border-radius:12px;font-size:13px;padding:6px 0;line-height:1.25}
 .days b{display:block;font-size:18px}.days .on{background:var(--red);color:#fff}
 .bar{height:10px;border-radius:9px;background:var(--fill);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:var(--red)}
