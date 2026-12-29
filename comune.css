@@ -84,3 +84,6 @@ a.btn{display:block;text-align:center;text-decoration:none;padding:13px;color:in
 nav.due div{grid-template-columns:repeat(2,1fr)}
 .cal .zero{background:none;color:var(--ink);font-weight:400}
 #film{display:block;width:auto;max-width:100%;height:min(50vh,620px);aspect-ratio:9/16;margin:12px auto;border-radius:16px;background:#17171a}
+select{font:inherit;font-size:20px;font-weight:700;color:inherit;width:100%;min-height:54px;border:1px solid #cfcfd6;border-radius:12px;padding:0 12px;background:#fff}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button.line{width:100%;text-align:left;color:inherit}.orari i.btn{font-style:normal;display:inline-flex;align-items:center}.orari span span{display:block}.orari p+p{margin-top:10px}

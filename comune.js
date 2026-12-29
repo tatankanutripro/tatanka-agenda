@@ -42,35 +42,49 @@ const primaVolta=k=>{const n='tatanka-film-'+k;try{if(localStorage.getItem(n))re
 function say(t){if(!TTS)return;hush();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-').toLowerCase().startsWith('it'));u.lang='it-IT';if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}
 const local=()=>location.protocol==='file:'||['127.0.0.1','localhost'].includes(location.hostname);
 
+/* orari di chi allena: ore[giorno] = 0 (non allena) oppure [dalle, alle] oppure [dalle, alle, pausa dalle, pausa alle].
+   Senza orari scelti vale tutto. La lezione dura un'ora e deve finire dentro l'orario. */
+const ORA0=7,ORA1=21.5,mezz=n=>typeof n==='number'&&n>=ORA0&&n<=ORA1&&n%.5===0;
+const apre=(o,d,h)=>!o||!!o[d]&&+h>=o[d][0]&&+h+1<=o[d][1]&&!(o[d].length===4&&+h<o[d][3]&&+h+1>o[d][2]);
+const apreC=(o,c)=>apre(o,+c[0],+c.slice(2)),giorni=o=>[1,2,3,4,5,6].filter(d=>HOURS.some(h=>apre(o,d,h)));
+const okOre=o=>{if(!Array.isArray(o)||o.length!==7)return null;const r=o.map((x,i)=>i&&Array.isArray(x)&&(x.length===2||x.length===4)&&x.every(mezz)&&x.every((n,j)=>!j||(j===2?n>=x[0]:n>x[j-1]))&&(x.length===2||x[3]<=x[1])?x:0);return giorni(r).length?r:null};
+const oreT=x=>x?`dalle ${hm(x[0])} alle ${hm(x[1])}${x.length===4?`, pausa ${hm(x[2])}-${hm(x[3])}`:''}`:'non allena';
+/* giorni uguali di fila stanno su una riga sola */
+const oreHTML=o=>{const r=[];for(let d=1;d<7;d++){const t=oreT(o[d]),l=r[r.length-1];if(l&&l.t===t)l.b=d;else r.push({a:d,b:d,t,on:o[d]})}return r.filter(x=>x.on).map(x=>`<p><b>${G[x.a]}${x.b>x.a?(x.b===x.a+1?' e ':' - ')+G[x.b].toLowerCase():''}</b><br>${x.t}</p>`).join('')};
+
 /* prezzi: c è il listino dell'allenatore */
 const cfgOn=c=>c.promo.on&&c.promo.to>=today();
 const cost=(c,plan,n,promo)=>Math.round(c.single*(PLANS[plan].m?n*PLANS[plan].m:1)*(1-(c.disc[plan]||0)/100)*(promo&&cfgOn(c)?1-c.promo.pct/100:1));
 const money=v=>Math.max(0,Math.min(1000,+v||0));
 /* listino compatto che viaggia nel link */
-const packCfg=(c,w,tel,pay)=>({w,m:tel,h:pay,g:c.gl,s:c.single,d:[c.disc.mensile,c.disc.trimestrale,c.disc.annuale],p:cfgOn(c)?[c.promo.name,c.promo.pct,c.promo.to]:0});
-const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||'').slice(0,20),h:String(o.h||'').slice(0,200),gl:o.g.filter(x=>Number.isInteger(x[0])&&x[0]>=0&&x[0]<500).map(([i,g])=>[i,String(g).slice(0,60)]),single:money(o.s),disc:{mensile:money(o.d[0]),trimestrale:money(o.d[1]),annuale:money(o.d[2])},promo:o.p&&/^\d{4}-\d\d-\d\d$/.test(o.p[2])?{on:true,name:String(o.p[0]).slice(0,40),pct:money(o.p[1]),to:o.p[2]}:{on:false,name:'',pct:0,to:'0'}});
+const packCfg=(c,w,tel,pay)=>({w,m:tel,h:pay,g:c.gl,s:c.single,d:[c.disc.mensile,c.disc.trimestrale,c.disc.annuale],p:cfgOn(c)?[c.promo.name,c.promo.pct,c.promo.to]:0,...(c.ore?{o:c.ore}:{})});
+const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||'').slice(0,20),h:String(o.h||'').slice(0,200),gl:o.g.filter(x=>Number.isInteger(x[0])&&x[0]>=0&&x[0]<500).map(([i,g])=>[i,String(g).slice(0,60)]),ore:okOre(o.o),single:money(o.s),disc:{mensile:money(o.d[0]),trimestrale:money(o.d[1]),annuale:money(o.d[2])},promo:o.p&&/^\d{4}-\d\d-\d\d$/.test(o.p[2])?{on:true,name:String(o.p[0]).slice(0,40),pct:money(o.p[1]),to:o.p[2]}:{on:false,name:'',pct:0,to:'0'}});
 
 /* modulo: f è la bozza, c il listino, me=true quando lo compila il cliente */
 const blankForm=()=>({name:'',tel:'',group:'0',plan:'mensile',n:'8',avail:[],gyms:[]});
-const formHTML=(f,c,me)=>{const fd=+f.day||1;const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="off" value="${E(f.name)}"><label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">
+/* giorno aperto nel modulo: se quel giorno non si allena, il primo utile */
+const dayF=(f,c)=>{const g=giorni(c.ore);return g.includes(+f.day)?+f.day:g[0]||1};
+const formHTML=(f,c,me)=>{const fd=dayF(f,c),gg=giorni(c.ore),av=f.avail.filter(x=>apreC(c.ore,x)),via=f.avail.length-av.length;const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="off" value="${E(f.name)}"><label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">
   <label>In quale palestra?</label><p class="mut" style="margin-bottom:8px">Anche più di una</p><div class="seg">${c.gl.map(([i,g])=>`<button class="${f.gyms.includes(i)?'on':''}" aria-pressed="${f.gyms.includes(i)}" data-a="gym:${i}">${E(g)}</button>`).join('')}</div>
   <label>${me?'Come ti vuoi allenare?':'Come si allena?'}</label>${seg('group',[['0','Da solo'],['1','Va bene anche in gruppo']])}
   <label>Quante lezioni al mese?</label><div class="card row" style="justify-content:center"><div class="step"><button data-a="less:-1" aria-label="Una in meno">−</button><b style="font-size:26px">${f.n==='1'?8:f.n}</b><button data-a="less:1" aria-label="Una in più">+</button></div></div>
   <label>${me?'Scegli il tuo pacchetto':'Quale pacchetto?'}</label>${cfgOn(c)?`<p class="mut">${E(c.promo.name)}: −${c.promo.pct}% già tolto, fino al ${short(c.promo.to)}</p>`:''}${Object.keys(PLANS).map(k=>{const m=PLANS[k].m,n=f.n==='1'?8:+f.n,a=cost(c,k,n,true),z=cost(c,k,n);return`<button class="opt ${f.plan===k?'on':''}" aria-pressed="${f.plan===k}" data-a="set:plan:${k}"><span class="g"><b>${PLANS[k].t}</b><span>${m?n*m+' lezioni, '+eur(a/(n*m))+' l’una':'Paghi ogni volta'}</span></span>${a<z?`<s class="mut">${eur(z)}</s>`:''}<b>${eur(a)}</b></button>`}).join('')}
-  <label>Quando ${me?'puoi':'può'} venire?</label><p class="mut" style="margin-bottom:8px">Scegli un giorno, poi tocca gli orari. Ripeti per gli altri giorni.${me?'':' Restano salvati anche se sparisce per mesi.'}</p>
-  <div class="seg dd" role="group" aria-label="Giorno">${[1,2,3,4,5,6].map(d=>{const n=f.avail.filter(c=>c[0]==d).length;return`<button class="${fd===d?'on':''}" data-a="set:day:${d}" aria-pressed="${fd===d}">${G[d].slice(0,3)}<small>${n?n+(n===1?' orario':' orari'):'–'}</small></button>`}).join('')}</div>
-  <p class="dt"><b>${G[fd]}</b>: a che ora ${me?'puoi':'può'} iniziare?</p>${[['Mattina',0,12],['Pomeriggio',12,18],['Sera',18,24]].map(([t,a,z])=>`<p class="mut" style="margin-top:10px">${t}</p><div class="hh">${HOURS.filter(h=>h>=a&&h<z).map(h=>{const c=fd+'-'+h,on=f.avail.includes(c);return`<button class="${on?'on':''}" data-a="cell:${c}" aria-pressed="${on}" aria-label="${cell(c)}">${hm(h)}</button>`}).join('')}</div>`).join('')}
-  ${f.avail.some(c=>c[0]==fd)?B('allDays','Stessi orari tutti i giorni','wide'):''}
-  ${f.avail.length?`<div class="card"><b>${me?'Hai scelto':'Può venire'}</b>${[1,2,3,4,5,6].map(d=>[d,sortC(f.avail).filter(c=>c[0]==d)]).filter(x=>x[1].length).map(([d,l])=>`<p>${G[d]}: ${l.map(c=>hm(c.slice(2))).join(', ')}</p>`).join('')}</div>`:''}
+  <label>Quando ${me?'puoi':'può'} venire?</label><p class="mut" style="margin-bottom:8px">Scegli un giorno, poi tocca gli orari. Ripeti per gli altri giorni.${me?(c.ore?' Vedi solo le ore in cui '+E(c.w)+' allena.':''):' Restano salvati anche se sparisce per mesi.'}</p>${via?`<p class="no" style="margin-bottom:8px">${me?`${via===1?'Un orario che avevi scelto non c’è':'Alcuni orari che avevi scelto non ci sono'} più: ${E(c.w)} non allena a quell’ora. Scegline altri.`:'Alcuni suoi orari sono fuori da quando alleni, quindi qui non li vedi.'}</p>`:''}
+  <div class="seg dd" style="grid-template-columns:repeat(${gg.length},minmax(0,1fr))" role="group" aria-label="Giorno">${gg.map(d=>{const n=av.filter(c=>c[0]==d).length;return`<button class="${fd===d?'on':''}" data-a="set:day:${d}" aria-pressed="${fd===d}">${G[d].slice(0,3)}<small>${n?n+(n===1?' orario':' orari'):'–'}</small></button>`}).join('')}</div>
+  <p class="dt"><b>${G[fd]}</b>: a che ora ${me?'puoi':'può'} iniziare?</p>${[['Mattina',0,12],['Pomeriggio',12,18],['Sera',18,24]].filter(([,a,z])=>HOURS.some(h=>h>=a&&h<z&&apre(c.ore,fd,h))).map(([t,a,z])=>`<p class="mut" style="margin-top:10px">${t}</p><div class="hh">${HOURS.filter(h=>h>=a&&h<z&&apre(c.ore,fd,h)).map(h=>{const k=fd+'-'+h,on=f.avail.includes(k);return`<button class="${on?'on':''}" data-a="cell:${k}" aria-pressed="${on}" aria-label="${cell(k)}">${hm(h)}</button>`}).join('')}</div>`).join('')}
+  ${av.some(c=>c[0]==fd)?B('allDays','Stessi orari tutti i giorni','wide'):''}
+  ${av.length?`<div class="card"><b>${me?'Hai scelto':'Può venire'}</b>${[1,2,3,4,5,6].map(d=>[d,sortC(av).filter(c=>c[0]==d)]).filter(x=>x[1].length).map(([d,l])=>`<p>${G[d]}: ${l.map(c=>hm(c.slice(2))).join(', ')}</p>`).join('')}</div>`:''}
   <p id="err" role="alert" style="color:#a81f1f;font-weight:600;margin-top:12px"></p>${B('saveP',me?'Invia a '+E(c.w):f.id?'Salva':'Salva e trova il turno','r wide')}`};
-const formOps=(get,redraw)=>{const rd=()=>{if($('fn'))get().name=$('fn').value;if($('ft'))get().tel=$('ft').value},flip=(k,v)=>{rd();const a=get()[k];get()[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v];redraw()};return{
-_read:rd,gym(i){flip('gyms',+i)},cell(c){flip('avail',c)},allDays(){rd();const f=get(),d=+f.day||1,l=f.avail.filter(c=>c[0]==d).map(c=>c.slice(2));f.avail=[1,2,3,4,5,6].flatMap(x=>l.map(h=>x+'-'+h));redraw()},
+const formOps=(get,redraw,cfg)=>{const rd=()=>{if($('fn'))get().name=$('fn').value;if($('ft'))get().tel=$('ft').value},flip=(k,v)=>{rd();const a=get()[k];get()[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v];redraw()};return{
+_read:rd,gym(i){flip('gyms',+i)},cell(c){flip('avail',c)},allDays(){rd();const f=get(),o=cfg().ore,d=dayF(f,cfg()),l=f.avail.filter(c=>c[0]==d).map(c=>c.slice(2));f.avail=[1,2,3,4,5,6].flatMap(x=>l.map(h=>x+'-'+h)).filter(c=>apreC(o,c));redraw()},
 set(k,v){rd();get()[k]=v;if(k==='plan'&&v!=='singola'&&get().n==='1')get().n='8';redraw()},
 less(v){rd();const f=get();f.n=String(Math.min(30,Math.max(2,(f.n==='1'?8:+f.n)+ +v)));if(f.plan==='singola')f.plan='mensile';redraw()}}};
-function readForm(f,me){
+function readForm(f,me,o){
+  /* il cliente manda solo ore in cui si allena davvero */
+  const avail=me?f.avail.filter(c=>apreC(o,c)):f.avail;
   const bad=t=>{$('err').textContent=t;return null},name=f.name.trim();
-  if(!name)return bad('Scrivi il nome.');if(me&&num(f.tel).length<8)return bad('Scrivi il tuo numero di telefono.');if(!f.gyms.length)return bad('Scegli almeno una palestra.');if(!f.avail.length)return bad('Scegli almeno un orario.');
-  return{name,tel:f.tel.trim(),group:f.group==='1',plan:f.plan,n:f.plan==='singola'?1:+f.n,avail:f.avail,gyms:f.gyms};
+  if(!name)return bad('Scrivi il nome.');if(me&&num(f.tel).length<8)return bad('Scrivi il tuo numero di telefono.');if(!f.gyms.length)return bad('Scegli almeno una palestra.');if(!avail.length)return bad('Scegli almeno un orario.');
+  return{name,tel:f.tel.trim(),group:f.group==='1',plan:f.plan,n:f.plan==='singola'?1:+f.n,avail,gyms:f.gyms};
 }
 
 /* ---------- posta cifrata ----------

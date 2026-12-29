@@ -33,7 +33,7 @@ const toast=t=>{$('toast').innerHTML=`<span>${E(t)}</span>`;$('toast').hidden=fa
 const who=()=>E(ME.c.w),write=(t,text,c='')=>`<a class="btn wide ${c}" target="_blank" rel="noopener" href="https://wa.me/${num(ME.c.m)}?text=${encodeURIComponent(text)}">${t}</a>`;
 const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="how">Aiuto</button></div></header>`;
 const pack=(plan,n)=>PLANS[plan].t+(plan==='singola'?'':', '+n+' lezioni al mese');
-const STEPS=()=>['Scegli la palestra, il pacchetto e quante lezioni vuoi al mese. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.','Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. In alto resta sempre scritto il prossimo allenamento. Nel Calendario vedi tutto l’anno. Se non puoi venire, tocca Non posso.'];
+const STEPS=()=>['Scegli la palestra, il pacchetto e quante lezioni vuoi al mese. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.'+(ME.c.ore?' Vedi solo le ore in cui '+ME.c.w+' allena.':''),'Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. In alto resta sempre scritto il prossimo allenamento. Nel Calendario vedi tutto l’anno. Se non puoi venire, tocca Non posso.'];
 
 const IC={home:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',anno:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'};
 const isOut=(d,h)=>ME.outs.some(x=>x[0]===d&&x[1]===h),coming=()=>(ME.snap?ME.snap.next:[]).filter(l=>K(l[0],l[1])>=now()&&!isOut(l[0],l[1]));
@@ -50,7 +50,7 @@ function draw(){
   if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
   const s=ME.snap,hi=head('Ti alleni con '+who(),'Ciao '+E(ME.data.name.split(' ')[0]));
   const ask=ME.ask?`<div class="card"><b>${ME.unsent?'Non ancora inviato':ME.no?'Richiesta non accettata':'Aspetti la conferma di '+who()}</b><p>${pack(ME.ask.plan,ME.ask.n)}</p>${ME.unsent?B('retry','Riprova a inviare','r wide'):ME.no?'<p class="mut">Scrivigli per trovare un’altra soluzione.</p>':write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}! Ti ho mandato la mia scelta dall’app: ${pack(ME.ask.plan,ME.ask.n)}.`,'v')+'<p class="mut" style="margin-top:10px">Così gli suona il telefono. Il messaggio è già scritto.</p>'}</div>`:'';
-  const foot=`<div style="padding:16px">${B('film','Guarda il video: come si usa','wide')}${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
+  const foot=(ME.c.ore?`<h2>Quando allena ${who()}</h2><div class="card orari">${oreHTML(ME.c.ore)}</div>`:'')+`<div style="padding:16px">${B('film','Guarda il video: come si usa','wide')}${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
   if(!s){$('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+foot;return}
   const outs=ME.outs.filter(x=>K(...x)>=now()),nx=s.next.filter(l=>fut(l[0],l[1])),paid=ME.paid&&Date.now()-ME.paid<864e5;
   $('app').innerHTML=hi+(memo()||'<div style="height:16px"></div>')+ask+
@@ -93,7 +93,7 @@ how(){const h=STEPS();open(`<h3>Come funziona</h3>${B('film','Guarda il video','
 voice(){say(STEPS().join(' Poi: '))},
 edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
 async saveP(){
-  A._read();const d=readForm(draft,true);if(!d)return;
+  A._read();const d=readForm(draft,true,ME.c.ore);if(!d)return;
   const s=ME.snap,same=s&&s.plan===d.plan&&(d.plan==='singola'||s.n===d.n);
   ME.data=d;ME.at=Date.now();ME.no=false;ME.unsent=false;ME.ask=same?null:{plan:d.plan,n:d.n};
   ME.queue=ME.queue.filter(x=>x.k);ME.queue.push(base());save();
@@ -107,11 +107,11 @@ async outOk(d,h){h=+h;ME.outs.push([d,h]);ME.queue.push({k:'out',cid:ME.cid,d,h,
 copy(){navigator.clipboard.writeText(ME.c.h).then(()=>toast('Copiato'),()=>toast('Tieni premuto sul testo per copiarlo'))},
 async pay(){ME.paid=Date.now();ME.queue.push({k:'pay',cid:ME.cid,at:Date.now()});save();draw();toast(await flush()===false?'Partirà appena torna la rete':'Fatto: '+ME.c.w+' deve confermare')},
 /* L'icona sulla schermata Home su iPhone ha una memoria sua: per questo, solo mentre la finestra è aperta, l'indirizzo contiene anche la chiave di questa persona. */
-home1(){const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
+home1(){const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo,ore:ME.c.ore},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
   open(`<h3>Mettila sulla schermata Home</h3>${(/iPhone|iPad/.test(navigator.userAgent)?['Tocca il tasto Condividi, il quadrato con la freccia.','Scegli “Aggiungi alla schermata Home”.','Da adesso aprila da lì.']:['Tocca i tre puntini in alto a destra.','Scegli “Aggiungi a schermata Home”.','Da adesso aprila da lì.']).map((x,i)=>`<div class="how"><i>${i+1}</i><p>${x}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Fallo adesso, con questa finestra aperta. Non mandare questa pagina ad altri: è solo tua.</p>`);
   $('sheet').addEventListener('close',()=>history.replaceState(null,'',h||location.pathname),{once:true})}
 };
-Object.assign(A,formOps(()=>draft,draw));
+Object.assign(A,formOps(()=>draft,draw,()=>ME.c));
 function tuneIn(){if(!sub)return;if(radio)radio.go();else radio=tune(ME.box.t,got,v=>{if(v&&ME.queue.length)flush()})}
 async function boot(){
   if(radio){radio.stop();radio=null}
