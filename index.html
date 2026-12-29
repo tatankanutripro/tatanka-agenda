@@ -43,6 +43,8 @@ function seed(){
   save();
 }
 const save=()=>{keep(KEY,JSON.stringify(S));later()};
+let LX=null; /* indice delle lezioni segnate, valido solo mentre si disegna */
+const logs=()=>{const m={};for(const k in S.log){const[d,h,i]=k.split('|');(m[i]=m[i]||[]).push([d,+h])}return m};
 const P=id=>S.people.find(p=>p.id==id);
 
 
@@ -53,16 +55,31 @@ const at=(d,h)=>S.people.filter(p=>has(p,d,h));
 const isOut=(d,h)=>S.people.filter(p=>S.log[K(d,h)+'|'+p.id]==='out'&&p.active);
 function lessons(p,a,b){const o=[],n=now(),w={},x={};
   for(const c of p.turns)(w[c[0]]=w[c[0]]||[]).push(+c.slice(2));
-  for(const k in S.log)if(k.endsWith('|'+p.id)){const[d,h]=k.split('|');if(d>=a&&d<b)(x[d]=x[d]||[]).push(+h)}
+  for(const[d,h]of(LX||logs())[p.id]||[])if(d>=a&&d<b)(x[d]=x[d]||[]).push(h);
   for(let d=a;d<b;d=add(d,1))for(const h of[...new Set([...(w[dow(d)]||[]),...(x[d]||[])])].sort((i,j)=>i-j))if(has(p,d,h))o.push({d,h,past:K(d,h)<n});return o}
 function period(p){let k=0;while(addM(p.start,k+1)<=today())k++;return[addM(p.start,k),addM(p.start,k+1)]}
-function count(p){const[a,b]=period(p),l=lessons(p,a,b),done=l.filter(x=>x.past).length;return{done,left:Math.max(0,p.n-done),rec:p.active&&p.plan!=='singola'?Math.max(0,p.n-l.length):0,end:add(b,-1),b}}
+function count(p){const[a,b]=period(p),l=conta(p,a,b),done=l.filter(x=>x.past).length;return{done,left:Math.max(0,p.n-done),rec:p.active&&p.plan!=='singola'?Math.max(0,p.n-l.length):0,ex:p.plan==='singola'?0:Math.max(0,l.length-p.n),end:add(b,-1),b}}
 const next=(p,g=60)=>lessons(p,today(),add(today(),g)).filter(l=>!l.past);
-function wake(p){p.active=true;p.start=today();if(p.paidTo<today())p.paidTo=today();p.price=list(p.plan,p.n,true)}
-function due(p){
+function wake(p){p.active=true;p.da=now();delete p.rin;p.start=today();if(p.paidTo<today())p.paidTo=today();p.price=list(p.plan,p.n,true)}
+/* quanto deve: il pacchetto o le lezioni di adesso, più quello rimasto da prima di un cambio o di una pausa (deb) */
+function due(p){const b=due0(p),a=p.deb||0;return a?{eur:a+(b?b.eur:0),why:b?b.why+', più '+eur(a)+' di prima':'Rimasto da pagare da prima'}:b}
+const prezzo=p=>p.rin?list(p.plan,p.n):p.price;
+/* fine del periodo pagato che comincia in s. Chi è entrato il 31 paga il 28 a febbraio e poi di nuovo il 31 */
+function oltre(p,s){const x=addM(s,PLANS[p.plan].m),g=+p.start.slice(8),v=+s.slice(8),fine=t=>new Date(+t.slice(0,4),+t.slice(5,7),0).getDate();return v===fine(s)&&g>v?x.slice(0,8)+p2(Math.min(g,fine(x))):x}
+/* lezioni che contano nel pacchetto di adesso: non quelle fatte prima che cominciasse (da) */
+const conta=(p,a,b)=>lessons(p,a,b).filter(l=>!p.da||K(l.d,l.h)>=p.da);
+/* prima di cambiare pacchetto o fare pausa: ogni periodo non pagato in cui si è allenato resta da pagare. Un periodo senza lezioni no. */
+function arretrato(p){
+  if(p.plan==='singola'){const b=due0(p);if(b)p.deb=(p.deb||0)+b.eur;p.pk=now();return}
+  if(!p.active)return;const dom=add(today(),1);let s=p.paidTo;
+  while(s<dom){const e=oltre(p,s);if(conta(p,s,e<dom?e:dom).some(l=>l.past))p.deb=(p.deb||0)+prezzo(p);else if(e>=dom)break;s=e}
+  p.paidTo=s}
+/* il prezzo del rinnovo si fissa quando il rinnovo arriva, non mesi prima */
+function rinnovi(){let c=false;for(const p of S.people)if(p.rin&&p.active&&p.paidTo<=add(today(),3)){p.price=prezzo(p);delete p.rin;c=true}if(c)save()}
+function due0(p){
   if(p.plan==='singola'){const n=lessons(p,p.pk>'1'?p.pk.slice(0,10):p.start,add(today(),1)).filter(x=>x.past&&K(x.d,x.h)>=p.pk).length;return n?{eur:n*p.price,why:n===1?'1 lezione fatta':n+' lezioni fatte'}:null}
   if(!p.active||p.paidTo>add(today(),3))return null;
-  return{eur:p.price,why:'Pacchetto '+PLANS[p.plan].t.toLowerCase()+(p.paidTo>today()?', scade '+nice(p.paidTo):p.paidTo<today()?', scaduto':', da pagare ora')};
+  return{eur:prezzo(p),why:'Pacchetto '+PLANS[p.plan].t.toLowerCase()+(p.paidTo>today()?', scade '+nice(p.paidTo):p.paidTo<today()?', scaduto':', da pagare ora')};
 }
 const gymOf=(p,d,h)=>S.lg[K(d,h)+'|'+p.id]??p.tg[dow(d)+'-'+h]??p.gyms[0];
 const gymAt=(d,h)=>{const w=at(d,h)[0];return w?gymOf(w,d,h):-1};
@@ -82,43 +99,47 @@ const lavoro=d=>giorni(S.ore).includes(dow(d))||HOURS.some(h=>at(d,h).length);
 const freeAt=(d,h)=>!apre(S.ore,dow(d),h)||!clear(d,h)?[]:S.people.filter(p=>p.avail.includes(dow(d)+'-'+h)&&S.log[K(d,h)+'|'+p.id]!=='out'&&!lessons(p,d,add(d,1)).length&&fits(at(d,h),p,gymAt(d,h)));
 const near=(a,b)=>a[0]===b[0]&&Math.abs(a.slice(2)-b.slice(2))<1;
 const beside=(c,not)=>[-.5,.5].flatMap(x=>{const k=c[0]+'-'+(+c.slice(2)+x);return fixed(k,not).map(p=>[p,k])});
+/* lezioni singole o recuperi di altri, già fissati nei prossimi giorni, che si accavallano con un turno fisso nuovo */
+const scontri=(p,c)=>{const h=+c.slice(2),o=new Map();for(const k in S.log)if(S.log[k]==='in'){const[d,x,i]=k.split('|');if(d>today()&&i!=p.id&&dow(d)==c[0]&&Math.abs(x-h)<1&&!(+x===h&&fits(at(d,h),p,gymAt(d,h)))&&P(i))o.set(d,first(P(i)))}return[...o].sort()};
+const salta=(p,c)=>{for(const[d]of scontri(p,c))S.log[K(d,+c.slice(2))+'|'+p.id]='out'};
+const avviso=(p,c)=>{const l=scontri(p,c);return l.length?'. Attento: '+l.map(([d,n])=>nice(d)+' c’è già '+E(n)).join(', ')+'. '+(l.length===1?'Quel giorno':'In quei giorni')+' salta e poi recupera':''};
 const fixed=(c,not)=>S.people.filter(p=>p.active&&p!==not&&p.turns.includes(c));
 /* il passato resta com'è; con dom=true il cambio parte da domani e la lezione di oggi non si tocca */
 function freeze(p,dom){for(const l of lessons(p,add(today(),-70),add(today(),1)))if(l.past||dom){S.lg[K(l.d,l.h)+'|'+p.id]=gymOf(p,l.d,l.h);S.log[K(l.d,l.h)+'|'+p.id]='in'}p.since=dom?add(today(),1)+'|00':now()}
 function act(text,fn){undo=JSON.stringify(S);fn();save();draw();toast(text)}
-function toast(t){$('toast').innerHTML=`<span>${E(t)}</span><button data-a="undo">Annulla</button>`;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,7000)}
+function toast(t){$('toast').innerHTML=`<span>${E(t)}</span>${undo?'<button data-a="undo">Annulla</button>':''}`;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,7000)}
 
 /* ---------- pagine ---------- */
 function slot(d,h,empty){
   const who=at(d,h),out=isOut(d,h),past=K(d,h)<now();let o='';
-  const sub=p=>p.plan==='singola'?'Lezione singola':'Ne restano '+count(p).left+' su '+p.n,no=p=>B(`out:${d}:${h}:${p.id}`,past?'Assente':'Non viene');
+  const sub=p=>p.plan==='singola'?'Lezione singola':(l=>l===1?'Ne resta 1':'Ne restano '+l)(count(p).left)+' su '+p.n,no=p=>B(`out:${d}:${h}:${p.id}`,past?'Assente':'Non viene');
   if(who.length===1){const p=who[0];o+=`<div class="card row ${past?'past':''}"><span class="hour">${hm(h)}</span><button class="g" style="text-align:left" data-a="person:${p.id}"><b>${E(p.name)}</b><span style="display:block">${sub(p)}</span>${gy(gymOf(p,d,h))}</button>${no(p)}</div>`}
   if(who.length>1)o+=`<div class="card ${past?'past':''}"><div class="row"><span class="hour">${hm(h)}</span><div class="g"><b>Gruppo di ${who.length}</b>${gy(gymAt(d,h))}</div></div>${who.map(p=>`<div class="line"><button class="g" style="text-align:left" data-a="person:${p.id}"><b>${E(p.name)}</b><span>${sub(p)}</span></button>${no(p)}</div>`).join('')}</div>`;
-  if(!past){const n=freeAt(d,h).length;
+  if(!past&&(empty||out.length)){const n=freeAt(d,h).length;
     if(!who.length&&clear(d,h)&&apre(S.ore,dow(d),h)&&(out.length||(empty&&(h%1===0||(n&&(!clear(d,h-.5)||freeAt(d,h-.5).length<n))||!apre(S.ore,dow(d),h-.5)))))o+=`<button class="card free" data-a="who:${d}:${h}"><span class="hour">${hm(h)}</span><span class="g"><b>Posto libero</b><span>${out.length?E(out.map(first).join(', '))+' non viene. ':''}${n?(n===1?'1 persona può':n+' persone possono')+' venire':'Nessuno può a quest’ora'}</span></span></button>`;
     else if(empty&&n&&who.length&&who.length<MAX&&who.every(p=>p.group))o+=`<button class="card free" data-a="who:${d}:${h}"><span class="hour">${hm(h)}</span><span class="g"><b>C’è ancora posto</b><span>${n===1?'1 persona può':n+' persone possono'} unirsi</span></span></button>`}
   return o;
 }
 const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="guide">Guida</button></div></header>`;
-let anno=false;const vista=()=>`<div class="seg" style="padding:14px 16px 0"><button class="${anno?'':'on'}" data-a="vista:0">Settimana</button><button class="${anno?'on':''}" data-a="vista:1">Tutto l’anno</button></div>`;
+let anno=false;const vista=()=>`<div class="seg" style="padding:14px 16px 0"><button class="${anno?'':'on'}" aria-pressed="${!anno}" data-a="vista:0">Settimana</button><button class="${anno?'on':''}" aria-pressed="${anno}" data-a="vista:1">Tutto l’anno</button></div>`;
 const V={
 oggi(){
-  const t=today();let d=t;for(let i=0;i<7&&!lavoro(d);i++)d=add(d,1);let o=head(`TATANKA Agenda · <span id="live" class="live">${live?'● In diretta':'Non in linea'}</span>`,G[dow(t)]+' '+short(t))+(S.demo?'<p class="demo">Prova con nomi e prezzi di esempio</p>':'');
-  if(!S.ore)o+=`<h2>Quando alleni?</h2><div class="card"><p>Scegli giorni e ore. Chi si allena con te vedrà solo quelli.</p><div class="btns">${B('oreOk','Vanno bene tutti')}${B('oreVai','Scelgo io','r')}</div></div>`;
-  if(S.notes.length)o+='<h2>Novità dai clienti</h2>'+S.notes.map((n,i)=>{const p=P(n.id);if(!p)return'';const fut=n.k==='out'&&K(n.d,n.h)>=now();return`<div class="card"><div class="g"><b>${E(p.name)}</b><span>${n.k==='pay'?'Dice di averti pagato'+(due(p)?' '+eur(due(p).eur):''):n.k==='out'?'Non viene '+nice(n.d)+' alle '+hm(n.h):'Ha aggiornato i suoi orari. I turni non sono cambiati'}<br>${when(n.at)}</span></div><div class="btns">${B('noteNo:'+i,n.k==='pay'?'Non ancora':'Ok')}${n.k==='pay'?B('paid:'+p.id,'Sì, ricevuto','v'):fut?B('noteWho:'+i,'Chi può venire?','v'):n.k==='av'?B('person:'+p.id,'Guarda'):''}</div></div>`}).join('');
-  if(S.reqs.length)o+='<h2>Nuove richieste</h2>'+S.reqs.map((n,i)=>`<div class="card"><div class="g"><b>${E(n.name)}</b>${same(n)?`<span${stranger(n,same(n))?' class="no"':''}>${stranger(n,same(n))?'Stesso numero di '+E(same(n).name)+', ma da un altro telefono. Prima chiedi conferma':'È già tra le tue persone: ha cambiato i dati'}</span><br>`:''}<span>${PLANS[n.plan].t}${n.plan==='singola'?'':', '+n.n+' lezioni'} · ${n.group?'anche in gruppo':'da solo'}${n.at?'<br>Arrivata '+when(n.at):''}${n.offer?'<br>Con l’offerta '+E(n.offer):''}<br>Prezzo: ${eur(list(n.plan,n.n,true))}${n.seen&&n.seen!==list(n.plan,n.n,true)?' (nel modulo aveva visto '+eur(n.seen)+')':''}<br>Può venire: ${days(n.avail)}</span><br>${n.gyms.map(gy).join(' ')}</div><div class="btns">${B('reqNo:'+i,'Rifiuta')}${B('reqOk:'+i,same(n)?'Aggiorna':'Trova il turno','v')}</div></div>`).join('');
+  const t=today();let d=t;for(let i=0;i<7&&!lavoro(d);i++)d=add(d,1);let o=head(`TATANKA Agenda · <span id="live" class="live${live?'':' giu'}">${live?'● Collegata':'Non collegata'}</span>`,G[dow(t)]+' '+short(t))+(S.demo?'<p class="demo">Prova con nomi e prezzi di esempio</p>':'');
+  if(!S.ore)o+=`<h2>Quando alleni?</h2><div class="card"><p>Scegli giorni e ore. Chi si allena con te vedrà solo quelli.</p><div class="btns">${B('oreOk','Lunedì-sabato, 7:00-21:30')}${B('oreVai','Scelgo io','r')}</div></div>`;
+  if(S.notes.length)o+='<h2>Novità dai clienti</h2>'+S.notes.map((n,i)=>{const p=P(n.id);if(!p)return'';const fut=n.k==='out'&&K(n.d,n.h)>=now();return`<div class="card"><div class="g"><b>${E(p.name)}</b><span>${n.k==='pay'?'Dice di averti pagato'+(n.eur||due(p)?' '+eur(n.eur||due(p).eur):''):n.k==='out'?'Non viene '+nice(n.d)+' alle '+hm(n.h):'Ha aggiornato i suoi orari. I turni non sono cambiati'}<br>${when(n.at)}</span></div><div class="btns">${B('noteNo:'+i,n.k==='pay'?'Non ancora':'Ok')}${n.k==='pay'?B('paid:'+p.id+':'+i,'Sì, ricevuto','v'):fut?B('noteWho:'+i,'Chi può venire?','v'):n.k==='av'?B('person:'+p.id,'Guarda'):''}</div></div>`}).join('');
+  if(S.reqs.length)o+='<h2>Nuove richieste</h2>'+S.reqs.map((n,i)=>`<div class="card"><div class="g"><b>${E(n.name)}</b>${same(n)?`<span${stranger(n,same(n))?' class="no"':''}>${stranger(n,same(n))?'Stesso numero di '+E(same(n).name)+', ma da un altro telefono. Prima chiedi conferma':'È già tra le tue persone: ha cambiato i dati'}</span><br>`:''}<span>${PLANS[n.plan].t}${n.plan==='singola'?'':', '+n.n+' lezioni'} · ${n.group?'anche in gruppo':'da solo'}${n.at?'<br>Arrivata '+when(n.at):''}${n.offer?'<br>Con l’offerta '+E(n.offer):''}<br>Prezzo: ${eur(list(n.plan,n.n,true))}${n.seen&&n.seen!==list(n.plan,n.n,true)?' (nel modulo aveva visto '+eur(n.seen)+')':''}<br>Può venire: ${days(n.avail)}</span><br>${n.gyms.map(gy).join(' ')}</div><div class="btns">${B('reqNo:'+i,'Rifiuta')}${B('reqOk:'+i,same(n)?'Aggiorna':'Trova il turno','v')}</div>${stranger(n,same(n))?B('reqNew:'+i,'È un’altra persona','wide'):''}</div>`).join('');
   const l=HOURS.map(h=>slot(d,h)).join('');
   o+=`<h2>${d===t?'Lezioni di oggi':'Oggi riposo. '+nice(d)[0].toUpperCase()+nice(d).slice(1)+':'}</h2>`+(l||'<div class="card mut">Nessuna lezione.</div>');
   const pay=S.people.map(p=>[p,due(p)]).filter(x=>x[1]);
   if(pay.length)o+='<h2>Pagamenti da ricordare</h2>'+pay.map(([p,x])=>`<div class="card"><div class="row"><div class="g"><b>${E(p.name)}</b><span>${x.why}</span></div><b style="font-size:20px">${eur(x.eur)}</b></div><div class="btns">${B('remind:'+p.id,'Ricorda')}${B('paid:'+p.id,'Fatto','v')}</div></div>`).join('');
   const rec=S.people.map(p=>[p,count(p)]).filter(x=>x[1].rec);
-  if(rec.length)o+='<h2>Lezioni da recuperare</h2>'+rec.map(([p,c])=>`<div class="card row"><div class="g"><b>${E(p.name)}</b><span>${c.rec===1?'1 lezione':c.rec+' lezioni'} entro il ${short(c.end)}</span></div>${B('recover:'+p.id,'Trova posto','k')}</div>`).join('');
+  if(rec.length)o+='<h2>Lezioni senza giorno</h2>'+rec.map(([p,c])=>`<div class="card row"><div class="g"><b>${E(p.name)}</b><span>${c.rec===1?'1 lezione':c.rec+' lezioni'} entro il ${short(c.end)}</span></div>${B('recover:'+p.id,'Trova posto','k')}</div>`).join('');
   return o;
 },
 settimana(){
   if(anno){const n={};for(const p of S.people)for(const l of next(p,365))n[l.d]=(n[l.d]||0)+1;return head('Tutto l’anno','Turni')+vista()+'<p class="mut" style="padding:0 20px 4px">Il numero dice quante persone alleni quel giorno. Tocca un giorno per aprirlo.</p>'+yearHTML(d=>n[d]||giorni(S.ore).includes(dow(d))?{c:n[d]?'':'zero',t:n[d]||'',l:(n[d]||0)+' lezioni'}:null,'apri')}
   const t=today(),mon=add(day,1-(dow(day)||7));let o=head('Turni',G[dow(day)]+' '+short(day))+vista()+'<div class="days">';
-  for(let i=0;i<7;i++){const d=add(mon,i);o+=`<button class="${d===day?'on':''}" data-a="day:${d}">${G[WK[i]].slice(0,3)}<b>${D(d).getDate()}</b></button>`}
+  for(let i=0;i<7;i++){const d=add(mon,i);o+=`<button class="${d===day?'on':''}" aria-pressed="${d===day}" data-a="day:${d}">${G[WK[i]].slice(0,3)}<b>${D(d).getDate()}</b></button>`}
   return o+`</div><div class="btns" style="margin:0 16px 14px">${B('day:'+add(day,-7),'‹ Prima')}${B('day:'+t,'Oggi')}${B('day:'+add(day,7),'Dopo ›')}</div>`+HOURS.map(h=>slot(day,h,true)).join('')+(giorni(S.ore).includes(dow(day))?'':`<div class="card mut">${dow(day)?'Il':'La'} ${G[dow(day)].toLowerCase()} non alleni.${B('ora:'+dow(day),'Cambia','wide')}</div>`);
 },
 persone(){
@@ -128,16 +149,16 @@ prezzi(){
   const st=(k,v)=>`<div class="step"><button data-a="price:${k}:-1" aria-label="Meno">−</button><b>${v}</b><button data-a="price:${k}:1" aria-label="Più">+</button></div>`,pr=S.promo;
   return head('Palestre, prezzi e offerte','Gestione')+`<h2>Le tue palestre</h2><div class="card" id="gyms">${GA().map(i=>`<div class="row" style="margin-bottom:8px"><input class="g" id="gym${i}" aria-label="Nome della palestra" value="${E(S.gyms[i])}" autocomplete="off">${GA().length>1?B('gymDel:'+i,'Togli'):''}</div>`).join('')}${B('gymAdd','+ Aggiungi palestra','k wide')}</div>
   <h2 id="ore">Quando alleni</h2><p class="mut" style="padding:0 20px 10px">Tocca un giorno per cambiarlo. Chi si allena con te vede solo queste ore.</p><div class="card orari">${WK.map(d=>{const x=ORE()[d];return`<button class="line" data-a="ora:${d}"><span class="g"><b>${G[d]}</b><span>${x?oreT(x).replace(', pausa','<br>pausa'):'Non alleni'}</span></span><i class="btn">Cambia</i></button>`}).join('')}</div>${fuori()}
-  <h2>I tuoi dati</h2><div class="card"><label for="who" style="margin-top:0">Il tuo nome</label><input id="who" value="${E(S.who)}" autocomplete="off"><label for="me">Il tuo WhatsApp</label><input id="me" type="tel" value="${E(S.me)}" placeholder="Il tuo numero" autocomplete="off"><label for="how">Come ti pagano</label>${payBox(S.how)}<p class="mut">Lo legge solo chi hai già accettato, accanto all’importo.</p></div>
-  <h2>I tuoi prezzi</h2><p class="mut" style="padding:0 20px 10px">Li cambi solo tu. Chi compila il modulo li vede e sceglie.</p><div class="card"><div class="line"><b>Lezione singola</b>${st('single',eur(S.single))}</div>${['mensile','trimestrale','annuale'].map(k=>`<div class="line"><div class="g"><b>${PLANS[k].t}</b><span>${eur(S.single*(1-S.disc[k]/100))} a lezione</span></div>${st(k,'−'+S.disc[k]+'%')}</div>`).join('')}</div>
-  <h2 id="offerta">Offerta</h2>${promoOn()?`<div class="promo"><b style="font-size:22px">${E(pr.name)}</b><strong>−${pr.pct}%</strong>8 lezioni al mese: <s>${eur(list('mensile',8))}</s> <b>${eur(list('mensile',8)*(1-pr.pct/100))}</b><br>Fino al ${short(pr.to)}, poi finisce da sola</div><div style="padding:0 16px">${B('sharePromo','Manda l’offerta','v wide')}${B('offNew','Cambia l’offerta','wide')}${B('offNo','Togli l’offerta','wide')}</div>`:`<div class="card"><b>Adesso non c’è nessuna offerta</b><p class="mut">Tutti vedono i prezzi normali.</p>${B('offNew','Crea un’offerta','r wide')}</div>`}
-  <div style="padding:16px">${B('backup','Salva una copia dei dati','k wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Rimetti una copia</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0">${B('share','Consiglia l’app a un altro allenatore','wide')}${S.demo?B('empty','Finita la prova: parto con le mie persone','r wide')+B('reset','Ricomincia la prova','wide'):''}</div>`;
+  <h2>I tuoi dati</h2><div class="card"><label for="who" style="margin-top:0">Il tuo nome</label><input id="who" value="${E(S.who)}" autocomplete="off"><label for="me">Il tuo WhatsApp</label><input id="me" type="tel" value="${E(S.me)}" placeholder="Il tuo numero" autocomplete="off"><label for="how">Come ti pagano</label>${payBox(S.how)}<p class="mut">Lo legge solo chi hai già accettato, accanto all’importo.</p><p class="mut" style="margin-top:8px">L’app è solo un promemoria: ricevuta o fattura la fai tu, anche per i contanti.</p></div>
+  <h2>I tuoi prezzi</h2><p class="mut" style="padding:0 20px 10px">Li cambi solo tu. Chi compila il modulo li vede e sceglie.</p><div class="card"><div class="line"><b>Lezione singola</b>${st('single',eur(S.single))}</div>${['mensile','trimestrale','annuale'].map(k=>`<div class="line"><div class="g"><b>${PLANS[k].t}</b><span>${eurc(S.single*(1-S.disc[k]/100))} a lezione</span></div>${st(k,'−'+S.disc[k]+'%')}</div>`).join('')}</div>
+  <h2 id="offerta">Offerta</h2>${promoOn()?`<div class="promo"><b style="font-size:22px">${E(pr.name)}</b><strong>−${pr.pct}%</strong>8 lezioni al mese: <s>${eur(list('mensile',8))}</s> <b>${eur(list('mensile',8,true))}</b><br>Fino al ${short(pr.to)}, poi finisce da sola</div><div style="padding:0 16px">${B('sharePromo','Manda l’offerta','v wide')}${B('offNew','Cambia l’offerta','wide')}${B('offNo','Togli l’offerta','wide')}</div>`:`<div class="card"><b>Adesso non c’è nessuna offerta</b><p class="mut">Tutti vedono i prezzi normali.</p>${B('offNew','Crea un’offerta','r wide')}</div>`}
+  <div style="padding:16px">${B('backup','Salva una copia dei dati','k wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Rimetti una copia</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"><p class="mut" style="margin-top:10px">Nella copia ci sono i dati di tutti: non mandarla a nessuno.</p>${B('share','Consiglia l’app a un altro allenatore','wide')}${B('dati','Come usiamo i dati','wide')}${S.demo?B('empty','Finita la prova: parto con le mie persone','r wide')+B('reset','Ricomincia la prova','wide'):''}</div>`;
 }};
 /* offerta: si prepara in una finestra e non cambia niente finché non si tocca il tasto rosso */
 let off=null;
 function offSheet(){
-  if($('offTo'))off.to=$('offTo').value||off.to;const y=$('sheet').scrollTop,n=list('mensile',8);
-  open(`<h3>${promoOn()?'Cambia l’offerta':'Crea un’offerta'}</h3><label>1. Che offerta è?</label><div class="seg">${PRESETS.map((x,i)=>`<button class="${x[0]===off.name?'on':''}" aria-pressed="${x[0]===off.name}" data-a="offNm:${i}">${x[0]}</button>`).join('')}</div><label>2. Quanto sconto fai?</label><div class="card row" style="justify-content:center;margin:0"><div class="step"><button data-a="offPct:-5" aria-label="Meno sconto">−</button><b style="font-size:26px">${off.pct}%</b><button data-a="offPct:5" aria-label="Più sconto">+</button></div></div><p class="mut" style="margin-top:8px">8 lezioni al mese: ${eur(n*(1-off.pct/100))} invece di ${eur(n)}</p><label for="offTo">3. Qual è l’ultimo giorno?</label><input id="offTo" type="date" min="${today()}" value="${off.to}"><p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('offOk',promoOn()?'Salva':'Fai partire l’offerta','r wide')}`);$('sheet').scrollTop=y}
+  if($('offTo'))off.to=$('offTo').value||off.to;if($('offName'))off.mio=$('offName').value;const y=$('sheet').scrollTop,n=list('mensile',8),sc=cost({...S,promo:{on:true,pct:off.pct,to:today()}},'mensile',8,true);
+  open(`<h3>${promoOn()?'Cambia l’offerta':'Crea un’offerta'}</h3><label>1. Che offerta è?</label><div class="seg">${PRESETS.map((x,i)=>`<button class="${!off.alt&&x[0]===off.name?'on':''}" aria-pressed="${!off.alt&&x[0]===off.name}" data-a="offNm:${i}">${x[0]}</button>`).join('')}<button class="${off.alt?'on':''}" aria-pressed="${!!off.alt}" data-a="offAlt">Altro</button></div>${off.alt?`<label for="offName">Scrivi tu il nome</label><input id="offName" maxlength="30" autocomplete="off" placeholder="Per esempio: Festa della mamma" value="${E(off.mio||'')}">`:''}<label>2. Quanto sconto fai?</label><div class="card row" style="justify-content:center;margin:0"><div class="step"><button data-a="offPct:-5" aria-label="Meno sconto">−</button><b style="font-size:26px">${off.pct}%</b><button data-a="offPct:5" aria-label="Più sconto">+</button></div></div><p class="mut" style="margin-top:8px">8 lezioni al mese: ${eur(sc)} invece di ${eur(n)}</p><label for="offTo">3. Qual è l’ultimo giorno?</label><input id="offTo" type="date" min="${today()}" value="${off.to}"><p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('offOk',promoOn()?'Salva':'Fai partire l’offerta','r wide')}`);$('sheet').scrollTop=y}
 /* orari di chi allena */
 const ORE=()=>S.ore||DEF;
 /* turni già fissati che restano fuori dagli orari nuovi: non si toccano, si fanno solo vedere */
@@ -146,7 +167,7 @@ const fuori=()=>{const l=S.people.filter(p=>p.active).flatMap(p=>p.plan==='singo
 function oraSheet(d){
   const x=ORE()[d],y=$('sheet').scrollTop,sel=(i,t,a,z)=>`<div><label for="o${i}">${t}</label><select id="o${i}" data-g="${d}">${Array.from({length:(z-a)*2+1},(_,k)=>a+k/2).map(h=>`<option value="${h}" ${x[i]===h?'selected':''}>${hm(h)}</option>`).join('')}</select></div>`;
   const ult=x&&HOURS.filter(h=>apre(ORE(),d,h)).pop();
-  open(`<h3>${G[d]}</h3><div class="seg"><button class="${x?'on':''}" aria-pressed="${!!x}" data-a="oraOn:${d}">Alleno</button><button class="${x?'':'on'}" aria-pressed="${!x}" data-a="oraOff:${d}">Non alleno</button></div>${x?`<div class="due">${sel(0,'Dalle',ORA0,x[1]-1)}${sel(1,'Alle',x[0]+1,ORA1)}</div>${x.length===4?`<div class="due">${sel(2,'Pausa dalle',x[0],x[3]-.5)}${sel(3,'Pausa alle',x[2]+.5,x[1])}</div>${B('pausaNo:'+d,'Togli la pausa','wide')}`:x[1]-x[0]>=3?B('pausaSi:'+d,'Aggiungi una pausa','wide'):''}<p class="mut" style="margin-top:12px">${ult===undefined?'Così non c’è posto per nessuna lezione.':`L’ultima lezione inizia alle ${hm(ult)}, perché dura un’ora.`}</p>${B('oraTutti:'+d,'Stessi orari negli altri giorni','wide')}`:''}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('close','Fatto','r wide')}`);$('sheet').scrollTop=y}
+  open(`<h3>${G[d]}</h3><div class="seg"><button class="${x?'on':''}" aria-pressed="${!!x}" data-a="oraOn:${d}">Alleno</button><button class="${x?'':'on'}" aria-pressed="${!x}" data-a="oraOff:${d}">Non alleno</button></div>${x?`<div class="coppia">${sel(0,'Dalle',ORA0,x[1]-1)}${sel(1,'Alle',x[0]+1,ORA1)}</div>${x.length===4?`<div class="coppia">${sel(2,'Pausa dalle',x[0],x[3]-.5)}${sel(3,'Pausa alle',x[2]+.5,x[1])}</div>${B('pausaNo:'+d,'Togli la pausa','wide')}`:x[1]-x[0]>=3?B('pausaSi:'+d,'Aggiungi una pausa','wide'):''}<p class="mut" style="margin-top:12px">${ult===undefined?'Così non c’è posto per nessuna lezione.':`L’ultima lezione inizia alle ${hm(ult)}, perché dura un’ora.`}</p>${B('oraTutti:'+d,'Stessi orari negli altri giorni','wide')}`:''}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('close','Fatto','r wide')}`);$('sheet').scrollTop=y}
 /* salva solo se resta almeno un'ora in cui si può allenare */
 function oraSet(d,v){const o=ORE().map(x=>x&&[...x]);o[d]=v;if(!giorni(o).length){oraSheet(d);$('err').textContent='Lascia almeno un giorno con qualche ora.';return}S.ore=o;save();draw();oraSheet(d)}
 function groups(){
@@ -155,56 +176,69 @@ function groups(){
 }
 function plist(){
   const f=S.people.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name));
-  return f.map(p=>`<button class="card row" style="width:calc(100% - 32px);text-align:left" data-a="person:${p.id}"><div class="g"><b>${E(p.name)}</b><span>${p.active?PLANS[p.plan].t+(p.plan==='singola'?(next(p)[0]?' · '+nice(next(p)[0].d)+' alle '+hm(next(p)[0].h):' · nessuna lezione fissata'):p.turns.length?' · '+sortC(p.turns).map(c=>{const[d,h]=c.split('-');return G[d].slice(0,3)+' '+hm(h)}).join(', '):' · senza turno'):'In pausa'}</span></div>${due(p)?'<span class="pill no">Da ricordare</span>':p.active?'<span class="pill ok">In regola</span>':'<span class="pill">In pausa</span>'}</button>`).join('')||'<div class="card mut">Nessuno con questo nome.</div>';
+  return f.map(p=>`<button class="card row" style="width:calc(100% - 32px);text-align:left" data-a="person:${p.id}"><div class="g"><b>${E(p.name)}</b><span>${p.active?PLANS[p.plan].t+(p.plan==='singola'?(next(p)[0]?' · '+nice(next(p)[0].d)+' alle '+hm(next(p)[0].h):' · nessuna lezione fissata'):p.turns.length?' · '+sortC(p.turns).map(c=>{const[d,h]=c.split('-');return G[d].slice(0,3)+' '+hm(h)}).join(', '):' · senza turno'):'In pausa'}</span></div>${due(p)?'<span class="pill no">Da ricordare</span>':p.active?'<span class="pill ok">In regola</span>':'<span class="pill">In pausa</span>'}</button>`).join('')||`<div class="card mut">${S.people.length?'Nessuno con questo nome.':'Ancora nessuna persona. Manda l’app alla prima.'}</div>`;
 }
 const IC={oggi:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',settimana:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',persone:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',prezzi:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="9" r="1"/>'};
 const NM={oggi:'Oggi',settimana:'Turni',persone:'Persone',prezzi:'Gestione'};
-function draw(){document.querySelector('nav').hidden=false;$('app').innerHTML=V[tab]();$('nav').innerHTML=Object.keys(NM).map(k=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>${NM[k]}${k==='oggi'&&S.reqs.length+S.notes.length?`<i class="bdg" aria-label="${S.reqs.length+S.notes.length} novità">${S.reqs.length+S.notes.length}</i>`:''}</button>`).join('');document.title=(S.reqs.length+S.notes.length?'('+(S.reqs.length+S.notes.length)+') ':'')+'TATANKA Agenda'}
+let attesa=false;
+/* se arriva una novità mentre si scrive, la pagina si aggiorna appena si finisce */
+const aggiorna=()=>{if(scrive()&&!$('sheet').open)attesa=true;else draw()};
+addEventListener('focusout',()=>setTimeout(()=>{if(attesa&&!scrive()&&S){attesa=false;draw()}},400));
+const draw=()=>fermo(disegna);
+function disegna(){attesa=false;rinnovi();document.querySelector('nav').hidden=false;LX=logs();try{$('app').innerHTML=V[tab]()}finally{LX=null}$('nav').innerHTML=Object.keys(NM).map(k=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>${NM[k]}${k==='oggi'&&S.reqs.length+S.notes.length?`<i class="bdg" aria-label="${S.reqs.length+S.notes.length} novità">${S.reqs.length+S.notes.length}</i>`:''}</button>`).join('');document.title=(S.reqs.length+S.notes.length?'('+(S.reqs.length+S.notes.length)+') ':'')+'TATANKA Agenda'}
 
 /* ---------- finestre ---------- */
-function open(h){$('body').innerHTML='<button class="x" data-a="close" aria-label="Chiudi">×</button>'+h;if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0}
+function open(h){fermo(()=>{$('body').innerHTML='<button class="x" data-a="close" aria-label="Chiudi">×</button>'+h});$('sheet').setAttribute('aria-label',($('body').querySelector('h3')||{}).textContent||'');if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0}
 const close=()=>$('sheet').open&&$('sheet').close();
-function message(title,text,tel){open(`<h3>${title}</h3><p class="mut">Il messaggio è già scritto. Tu tocchi solo Invia.</p><div class="msg">${E(text)}</div>${wa(text,tel)}`)}
+function message(title,text,tel,nota){open(`<h3>${title}</h3><p class="mut">Il messaggio è già scritto. Tu tocchi solo Invia.${nota?' '+nota:''}</p><div class="msg">${E(text)}</div>${wa(text,tel)}`)}
 
 /* ---------- modulo senza cloud: i dati viaggiano dentro il link ---------- */
 const base=location.href.split('#')[0].split('?')[0];
 const card=()=>({...packCfg(listino(),S.who,S.me,''),t:BOX.t,k:BOX.pub});
-async function putMine(){const c=card(),h=JSON.stringify(c);if(BOX.code&&BOX.code.length===10&&BOX.ch===h&&Date.now()-BOX.cat<3*864e5)return BOX.code;BOX.code=await putCard(c,BOX.seed,BOX.sk);BOX.ch=h;BOX.cat=Date.now();saveBox();return BOX.code}
+async function putMine(){const B0=BOX,c=card(),h=JSON.stringify(c);if(BOX.code&&BOX.code.length===10&&BOX.ch===h&&Date.now()-BOX.cat<3*864e5)return BOX.code;const code=await putCard(c,B0.seed,B0.sk);BOX.code=code;BOX.ch=h;BOX.cat=Date.now();saveBox();return code}
 /* mai link lunghi: se manca la rete si usa il codice già pronto, altrimenti si avvisa */
 async function link(){open('<h3>Preparo il link…</h3>');await box();const u=new URL(local()?'cliente.html':'cliente',base).href;try{return u+'#'+await putMine()}catch{if(BOX&&BOX.code)return u+'#'+BOX.code;open('<h3>Serve internet</h3><p>Il link si prepara con la rete accesa. Controlla e riprova.</p>');return''}}
 const same=n=>S.people.find(p=>n.cid&&p.cid===n.cid)||(num(n.tel)?S.people.find(p=>num(p.tel)===num(n.tel)):undefined);
 const stranger=(n,p)=>p&&p.cid&&n.cid&&p.cid!==n.cid;
 let BOX=null,radio=null,live=false,SENT={},busy=false,again=false,lt;
 const saveBox=()=>{keep(BK,JSON.stringify(BOX))};
-async function box(){if(BOX||!sub)return;try{BOX=JSON.parse(localStorage.getItem(BK))}catch{}if(!BOX){const b=await newBox();if(!BOX){BOX={...b,seen:[]};saveBox()}}if(!BOX.seed){BOX.seed=b64(crypto.getRandomValues(new Uint8Array(16)));BOX.sk=rnd(32);saveBox()}}
-function dot(v){live=v;const e=$('live');if(e)e.textContent=v?'● In diretta':'Non in linea';if(v)later()}
+async function box(){if(BOX||!sub)return;try{BOX=JSON.parse(leggi(BK))}catch{}if(!BOX){const b=await newBox();if(!BOX){BOX={...b,seen:[]};saveBox()}}if(!BOX.seed){BOX.seed=b64(crypto.getRandomValues(new Uint8Array(16)));BOX.sk=rnd(32);saveBox()}}
+function dot(v){live=v;const e=$('live');if(e){e.textContent=v?'● Collegata':'Non collegata';e.classList.toggle('giu',!v)}if(v)later()}
 async function listen(){if(!sub||!S)return;await box();if(radio)radio.go();else radio=tune(BOX.t,got,dot)}
 async function got(m){
-  if(!m||BOX.seen.includes(m.id))return;BOX.seen=[...BOX.seen,m.id].slice(-600);saveBox();
+  if(!S||!m||BOX.seen.includes(m.id))return;
+  /* finché c'è Annulla sullo schermo il messaggio aspetta: così annullare non lo cancella */
+  if(undo&&!$('toast').hidden)return void setTimeout(()=>got(m),1000);BOX.seen=[...BOX.seen,m.id].slice(-600);saveBox();
   try{inbox(await unlock(m.content,BOX.priv))}catch{}
 }
+/* l'istante vero di inizio, anche nei giorni in cui cambia l'ora */
+const ora=(d,h)=>{const x=D(d);x.setHours(Math.floor(h),h%1*60);return x.getTime()};
 /* arriva qualcosa da un cliente: ognuno può toccare solo i propri dati, perché ha un codice segreto suo (cid) */
 function inbox(o){
-  const run=(t,fn)=>{if(step>=0){fn();save()}else act(t,fn);try{navigator.vibrate&&navigator.vibrate(200)}catch{}};
+  const run=(t,fn)=>{undo=null;fn();save();if(step<0){aggiorna();toast(t)}try{navigator.vibrate&&navigator.vibrate(200)}catch{}};
   const p=okId(o.cid)&&S.people.find(p=>p.cid===o.cid),note=n=>{S.notes=S.notes.filter(x=>!(x.id===n.id&&x.k===n.k&&x.d===n.d));S.notes.unshift(n)},t=Math.min(Date.now(),+o.at||Date.now());
-  if(o.k==='out'){if(p&&/^\d{4}-\d\d-\d\d$/.test(o.d)&&HOURS.includes(o.h)&&has(p,o.d,o.h)&&t<D(o.d).getTime()+o.h*36e5)run(first(p)+' non viene '+nice(o.d)+' alle '+hm(o.h),()=>{S.log[K(o.d,o.h)+'|'+p.id]='out';note({k:'out',id:p.id,d:o.d,h:o.h,at:t})});return}
-  if(o.k==='pay'){if(p&&due(p))run(first(p)+' dice di averti pagato',()=>note({k:'pay',id:p.id,at:t}));return}
+  if(o.k==='out'){if(p&&/^\d{4}-\d\d-\d\d$/.test(o.d)&&HOURS.includes(o.h)&&has(p,o.d,o.h)&&t<ora(o.d,o.h))run(first(p)+' non viene '+nice(o.d)+' alle '+hm(o.h),()=>{S.log[K(o.d,o.h)+'|'+p.id]='out';note({k:'out',id:p.id,d:o.d,h:o.h,at:t})});return}
+  if(o.k==='pay'){if(p&&due(p)&&(+o.at||t)>(p.pay||0))run(first(p)+' dice di averti pagato',()=>{p.pay=+o.at||t;note({k:'pay',id:p.id,at:t,eur:due(p).eur,fin:now()})});return}
   const n=clean(o);
-  if(p){if((p.at||0)>=n.at)return;if(p.plan===n.plan&&p.n===n.n)return run(first(p)+' ha aggiornato i suoi dati',()=>{Object.assign(p,n);note({k:'av',id:p.id,at:t})})}
+  if(p){if((p.at||0)>=n.at)return;if(p.plan===n.plan&&p.n===n.n)return run(first(p)+' ha aggiornato i suoi dati',()=>{Object.assign(p,n);S.reqs=S.reqs.filter(x=>x.cid!==p.cid);note({k:'av',id:p.id,at:t})})}
   const me=x=>n.cid?x.cid===n.cid:num(n.tel)&&num(x.tel)===num(n.tel);if(S.reqs.some(x=>me(x)&&(x.at||0)>=n.at))return;
-  run(n.name+' ha scelto: '+PLANS[n.plan].t,()=>{S.reqs=S.reqs.filter(x=>!me(x));S.reqs.unshift(n)});
+  run(n.name+' ha scelto: '+PLANS[n.plan].t,()=>{S.reqs=S.reqs.filter(x=>!me(x));S.reqs.unshift(n);S.reqs.length=Math.min(S.reqs.length,300)});
 }
 /* a ogni cliente mandiamo solo le sue cose, mai quelle degli altri */
-function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me,S.how),name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p,365).slice(0,400).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
+/* righe lasciate a metà ("IBAN:" senza numero) non arrivano al cliente */
+const come=()=>S.how.split('\n').filter(x=>!/:\s*$/.test(x)).join('\n');
+function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me,come()),np:p.payNo||0,name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p,365).slice(0,400).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
 function later(){clearTimeout(lt);lt=setTimeout(sync,1200)}
 async function sync(){
   if(!S||!BOX||!live)return;if(busy){again=true;return}busy=true;
   if(BOX.code)try{await putMine()}catch{}
   for(const p of S.people)if(p.cid&&p.re){const s=snap(p),h=JSON.stringify([p.re.t,s]);if(SENT[p.cid]!==h)try{await send({k:'snap',at:Date.now(),...s},p.re.t,p.re.k);SENT[p.cid]=h;keep(SK,JSON.stringify(SENT))}catch{}}
+  /* rifiuti ed eliminazioni partono dopo il tempo di Annulla, e riprovano finché non arrivano */
+  for(const x of[...S.posta||[]])if(Date.now()-x.at>8e3)try{await send({...x.m,at:Date.now()},x.re.t,x.re.k);S.posta=(S.posta||[]).filter(y=>y.at!==x.at||y.re.t!==x.re.t);save()}catch{}
   busy=false;if(again){again=false;later()}
 }
 function clean(o){
-  const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',avail=[...new Set(o.avail)].filter(c=>/^[0-6]-\d{1,2}(\.5)?$/.test(c)&&HOURS.includes(+c.slice(2))),gyms=[...new Set(o.gyms)].filter(g=>GA().includes(g)),name=String(o.name).trim().slice(0,60);
+  const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',avail=[...new Set(o.avail)].filter(okC),gyms=[...new Set(o.gyms)].filter(g=>GA().includes(g)),name=String(o.name).trim().slice(0,60);
   if(!name||!avail.length||!gyms.length)throw 0;
   return{name,tel:String(o.tel||'').slice(0,20),group:!!o.group,plan,n:plan==='singola'?1:Number.isInteger(o.n)&&o.n>=2&&o.n<=30?o.n:8,avail,gyms,seen:Math.max(0,Math.min(1e5,+o.seen||0)),at:Math.min(Date.now()+6e5,+o.at||0),offer:String(o.offer||'').slice(0,40),...(okId(o.cid)&&o.re&&okBox(o.re.t)&&okKey(o.re.k)?{cid:o.cid,re:{t:o.re.t,k:o.re.k}}:{})};
 }
@@ -216,11 +250,12 @@ function setup(){
   $('app').innerHTML=`<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header><div class="setup">${B('film','Guarda il video: come si usa','k wide')}<div style="height:12px"></div>${installa()}<label for="s1" style="margin-top:0">Come ti chiami?</label><input id="s1" autocomplete="off"><label for="s2">Il tuo numero WhatsApp</label><input id="s2" type="tel" autocomplete="off"><label for="s3">In quale palestra alleni?</label><input id="s3" autocomplete="off" placeholder="Le altre le aggiungi dopo"><label for="s4">Quanto costa una lezione singola?</label><input id="s4" type="number" inputmode="numeric" min="1" max="1000" placeholder="Euro"><label for="how">Come ti pagano i clienti?</label>${payBox('')}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('start','Inizia','r wide')}${B('demo','Prima provo con persone finte','wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Ho già una copia dei dati</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></div>`;
 }
 function boot(){
-  try{SENT=JSON.parse(localStorage.getItem(SK))||{}}catch{}
-  try{S=JSON.parse(localStorage.getItem(KEY)||(local()&&localStorage.getItem('tatanka-agenda-prova-4'))||'null')}catch{S=null}
+  try{SENT=JSON.parse(leggi(SK))||{}}catch{}
+  try{S=JSON.parse(leggi(KEY)||(local()&&localStorage.getItem('tatanka-agenda-prova-4'))||'null')}catch{S=null}
   const primo=primaVolta('allenatore');
   if(!S){setup();if(primo)A.film(true);return}
-  S.notes=S.notes||[];S.off=S.off||[];S.who=S.who||'Mario';S.how=S.how||'';
+  S.notes=S.notes||[];S.off=S.off||[];S.who=S.who||'Mario';S.how=S.how||'';S.posta=S.posta||[];
+  S.reqs=S.reqs.filter(r=>r&&Array.isArray(r.avail)&&r.avail.every(okC)&&Array.isArray(r.gyms));for(const p of S.people)p.avail=p.avail.filter(okC);
   day=today();tab='oggi';draw();listen();if(primo)A.film(true);
 }
 let step=-1,voice=false;
@@ -238,26 +273,27 @@ function showStep(){
   const[k,sel,t,x]=TOUR[step];tab=k;q='';anno=false;if(k==='settimana'){day=add(today(),1);while(!HOURS.some(h=>!at(day,h).length&&freeAt(day,h).length)&&day<add(today(),7))day=add(day,1)}draw();document.body.classList.add('tour');$('veil').hidden=$('tour').hidden=false;$('toast').hidden=true;
   let el=[...document.querySelectorAll('#app '+sel)].find((x,i,a)=>sel!=='.free'||/person/.test(x.textContent)||!a.some(y=>/person/.test(y.textContent)))||document.querySelector('header');el=el.closest('.card')||el;el.classList.add('spot');
   scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-90));
-  $('tour').innerHTML=`<div class="top"><span class="mut">${step+1} di ${TOUR.length}</span>${TTS?B('mute',voice?'Voce accesa':'Voce spenta'):''}</div><h3>${t}</h3><p>${x}</p><div class="btns">${step?B('go:-1','Indietro'):B('endTour','Chiudi')}${step<TOUR.length-1?B('go:1','Avanti','r'):B('endTour','Ho capito','v')}</div>${step&&step<TOUR.length-1?B('endTour','Chiudi la guida','wide'):''}`;
+  $('tour').innerHTML=`<div class="top"><span class="mut">${step+1} di ${TOUR.length}</span>${TTS?B('mute',voice?'Spegni la voce':'Accendi la voce'):''}</div><h3>${t}</h3><p>${x}</p><div class="btns">${step?B('go:-1','Indietro'):B('endTour','Chiudi')}${step<TOUR.length-1?B('go:1','Avanti','r'):B('endTour','Ho capito','v')}</div>${step&&step<TOUR.length-1?B('endTour','Chiudi la guida','wide'):''}`;
   if(voice)say(t+'. '+x);
 }
 const A={
 play:playFilm,
 film(p){open(filmHTML('allenatore',p===true))},
-guide(){open(`<h3>Come funziona</h3>${B('film','Guarda il video','r wide')}<p class="mut" style="margin-top:14px">Oppure ${TOUR.length} passi veloci nell’app. Ti mostro io dove toccare.</p>${TTS?B('tour:1','Guida con voce','wide'):''}${B('tour:0','Solo da leggere','wide')}<a class="btn wide" style="text-align:center;text-decoration:none;color:inherit;padding:12px" target="_blank" rel="noopener" href="guida-allenatore.html">Cosa faccio se…</a>`)},
+guide(){open(`<h3>Come funziona</h3>${B('film','Guarda il video','r wide')}<p class="mut" style="margin-top:14px">Oppure ${TOUR.length} passi veloci nell’app. Ti mostro io dove toccare.</p>${TTS?B('tour:1','Guida con voce','wide'):''}${B('tour:0','Solo da leggere','wide')}<a class="btn wide" style="text-align:center;text-decoration:none;color:inherit;padding:12px" target="_blank" rel="noopener" href="guida-allenatore.html">Cosa faccio se…</a>${B('dati','Come usiamo i dati','wide')}`)},
 tour(v){close();voice=v==='1';step=0;showStep()},
 go(n){step+=+n;showStep()},
 mute(){voice=!voice;hush();showStep()},
 endTour(){hush();step=-1;document.body.classList.remove('tour');$('veil').hidden=$('tour').hidden=true;tab='oggi';draw();scrollTo(0,0)},
 tab(k){tab=k;q='';draw();scrollTo(0,0)}, close, vista(v){anno=v==='1';draw();scrollTo(0,0)}, apri(d){anno=false;day=d;draw();scrollTo(0,0)}, day(d){day=d;draw()},
+dati(){open(`<h3>I dati, in breve</h3>${[['Di chi sono','Dei dati dei tuoi clienti sei responsabile tu. Usali solo per gli allenamenti ed elimina chi non viene più: Persone, il nome, Elimina.'],['Chi pubblica l’app','TATANKA. Non riceve i tuoi dati né quelli dei tuoi clienti.'],['Dove stanno','Sul tuo telefono, senza password dell’app. Usa il blocco schermo.'],['Come viaggiano','Chiusi con un codice. Passano da server esterni, anche fuori dall’Europa: non possono leggerli, ma vedono l’indirizzo internet e l’ora. Lo stesso vale per GitHub e jsDelivr, che fanno aprire l’app.'],['Il tuo link','Chi lo riceve vede nome, numero, palestre, prezzi e orari. Come ti pagano lo vede solo chi hai accettato.'],['Quanto restano','Sul telefono finché non li elimini. Ai server chiediamo di cancellare i messaggi dopo 30 giorni e il link dopo un anno, ma non possiamo garantirlo.'],['La copia dei dati','Si può leggere: tienila per te.'],['Offerte su WhatsApp','Solo a chi ti ha detto sì.'],['Pagamenti','Qui sono solo un promemoria. Ricevuta o fattura la fai tu.'],['Diritti','Un cliente può chiederti di vedere, correggere o cancellare i suoi dati. Il Garante è su garanteprivacy.it.']].map(([a,b])=>`<p style="margin-top:12px"><b>${a}</b><br>${b}</p>`).join('')}${B('close','Chiudi','wide')}`)},
 undo(){if(undo){S=JSON.parse(undo);undo=null;save();draw()}$('toast').hidden=true},
 person(id){
   const p=P(id),c=count(p),x=due(p);
   open(`<h3>${E(p.name)}</h3><p class="mut">${p.active?PLANS[p.plan].t:'In pausa'} · ${p.group?'anche in gruppo':'da solo'}</p>${p.gyms.map(gy).join(' ')}`+
-  (p.active&&p.plan!=='singola'?`<div class="card"><b>${c.done} ${c.done===1?'lezione fatta':'lezioni fatte'} su ${p.n}</b><div class="bar"><i style="width:${Math.min(100,c.done/p.n*100)}%"></i></div><span class="mut">Da finire entro il ${short(c.end)}${c.rec?'. Ancora senza giorno: '+c.rec:''}</span>${c.rec?B('recover:'+id,'Trova posto per il recupero','k wide'):''}</div>`:'')+
+  (p.active&&p.plan!=='singola'?`<div class="card"><b>${c.done} ${c.done===1?'lezione fatta':'lezioni fatte'} su ${p.n}</b><div class="bar"><i style="width:${Math.min(100,c.done/p.n*100)}%"></i></div><span class="mut">Da finire entro il ${short(c.end)}${c.rec?'. Ancora senza giorno: '+c.rec:''}${c.ex?'. Attento: '+(c.ex===1?'1 lezione in più':c.ex+' lezioni in più')+' del pacchetto':''}</span>${c.rec?B('recover:'+id,'Trova posto per il recupero','k wide'):''}</div>`:'')+
   (x?`<div class="card"><div class="row"><div class="g"><b>Da pagare</b><span>${x.why}</span></div><b style="font-size:22px">${eur(x.eur)}</b></div><div class="btns">${B('remind:'+id,'Ricorda')}${B('paid:'+id,'Fatto','v')}</div></div>`:'')+
-  (p.plan==='singola'?`<div class="card"><b>Lezioni fissate</b>${next(p).map(l=>`<div class="line"><div class="g"><b>${nice(l.d)} alle ${hm(l.h)}</b>${gy(gymOf(p,l.d,l.h))}</div>${B(`unput:${id}:${l.d}:${l.h}`,'Togli')}</div>`).join('')||'<p class="mut">Nessuna</p>'}${B('find:'+id,'Fissa una lezione','r wide')}</div>`:`<div class="card"><b>Turni fissi</b>${p.turns.map(c=>{const w=fixed(c,p);return`<div class="line"><div class="g"><b>${cell(c)}</b>${w.length?`<span style="display:block">In gruppo con ${E(w.map(first).join(', '))}</span>`:''}${!w.length&&p.gyms.length>1?`<button class="gy gy${p.tg[c]%6}" data-a="turnGym:${id}:${c}">${E(S.gyms[p.tg[c]])} · cambia</button>`:gy(p.tg[c])}</div>${B(`drop:${id}:${c}`,'Togli')}</div>`}).join('')||'<p class="mut">Nessuno</p>'}${B('find:'+id,p.active?'Aggiungi un turno':'Vuole tornare: trova il turno','r wide')}</div>`)+`
-  ${p.turns.length||next(p).length?B('turns:'+id,'Manda i suoi turni','wide'):''}${B('edit:'+id,'Modifica','wide')}${p.active?B('pause:'+id,'Metti in pausa','wide'):''}`);
+  (p.plan==='singola'?`<div class="card"><b>Lezioni fissate</b>${next(p,365).map(l=>`<div class="line"><div class="g"><b>${nice(l.d)} alle ${hm(l.h)}</b>${gy(gymOf(p,l.d,l.h))}</div>${B(`unput:${id}:${l.d}:${l.h}`,'Togli')}</div>`).join('')||'<p class="mut">Nessuna</p>'}${B('find:'+id,'Fissa una lezione','r wide')}</div>`:`<div class="card"><b>Turni fissi</b>${p.turns.map(c=>{const w=fixed(c,p);return`<div class="line"><div class="g"><b>${cell(c)}</b>${w.length?`<span style="display:block">In gruppo con ${E(w.map(first).join(', '))}</span>`:''}${!w.length&&p.gyms.length>1?`<button class="gy gy${p.tg[c]%6}" data-a="turnGym:${id}:${c}">${E(S.gyms[p.tg[c]])} · cambia</button>`:gy(p.tg[c])}</div>${B(`drop:${id}:${c}`,'Togli')}</div>`}).join('')||'<p class="mut">Nessuno</p>'}${B('find:'+id,p.active?'Aggiungi un turno':'Vuole tornare: trova il turno','r wide')}</div>`)+`
+  ${p.turns.length||next(p).length?B('turns:'+id,'Manda i suoi turni','wide'):''}${B('edit:'+id,'Modifica','wide')}${p.active?B('pause:'+id,'Metti in pausa','wide'):''}${B('del:'+id,'Elimina','wide')}`);
 },
 out(d,h,id){const p=P(id);act(first(p)+' non viene '+nice(d)+' alle '+hm(h),()=>S.log[K(d,h)+'|'+id]='out');if(K(d,h)>=now())A.who(d,h);},
 who(d,h){
@@ -266,10 +302,10 @@ who(d,h){
   open(`<h3>${w.length?'Chi può unirsi?':'Chi può venire?'}</h3><p class="mut">${nice(d)} alle ${hm(h)}${w.length?', con '+E(w.map(first).join(', ')):''}</p>`+(l.map(({p,o,k,g})=>`<div class="card"><div class="g"><b>${E(p.name)}</b><span style="display:block">${['Deve recuperare '+k.rec+(k.rec===1?' lezione':' lezioni'),'Paga a lezione singola','In pausa: è un’occasione per farlo tornare','Può venire, ma ha già tutte le sue lezioni'][o]}${hop(get,h,g)}</span>${gy(g)}</div><div class="btns">${B(`ask:${p.id}:${d}:${h}`,'Chiedi')}${o===3?'':o===2?B('find:'+p.id,'Torna','k'):B(`put:${p.id}:${d}:${h}`,'Metti qui','v')}</div></div>`).join('')||'<div class="card mut">Nessuno è libero a quest’ora. Il posto resta aperto.</div>'));
 },
 ask(id,d,h){message('Chiedi a '+E(first(P(id))),`Ciao ${first(P(id))}! Si è liberato un posto ${nice(d)} alle ${hm(h)} a ${S.gyms[choose(P(id),x=>gymAt(d,x),+h)]}. Vuoi venire ad allenarti?`,P(id).tel)},
-put(id,d,h){close();act(first(P(id))+' viene '+nice(d)+' alle '+hm(h),()=>{if(!P(id).active){wake(P(id));P(id).pk=now()}S.lg[K(d,h)+'|'+id]=choose(P(id),x=>gymAt(d,x),+h);S.log[K(d,h)+'|'+id]='in'})},
+put(id,d,h){close();act(first(P(id))+' viene '+nice(d)+' alle '+hm(h),()=>{if(!P(id).active){arretrato(P(id));wake(P(id))}S.lg[K(d,h)+'|'+id]=choose(P(id),x=>gymAt(d,x),+h);S.log[K(d,h)+'|'+id]='in'})},
 unput(id,d,h){act('Lezione tolta',()=>{const x=K(d,h)+'|'+id;if(P(id).turns.includes(dow(d)+'-'+h))S.log[x]='out';else delete S.log[x]});A.person(id)},
 recover(id,m=20){
-  const p=P(id),one=p.plan==='singola',c=one?{b:add(today(),365),end:add(today(),364)}:count(p),o=[];for(let d=today();d<c.b;d=add(d,1))if(!lessons(p,d,add(d,1)).length)for(const h of HOURS)if(apre(S.ore,dow(d),h)&&fut(d,h)&&clear(d,h)&&p.avail.includes(dow(d)+'-'+h)&&S.log[K(d,h)+'|'+id]!=='out'&&fits(at(d,h),p,gymAt(d,h)))o.push([d,h]);
+  const p=P(id),one=p.plan==='singola',c=one?{b:add(today(),365),end:add(today(),364)}:count(p),o=[];for(let d=today();d<c.b&&o.length<=m;d=add(d,1))if(!lessons(p,d,add(d,1)).length)for(const h of HOURS)if(p.avail.includes(dow(d)+'-'+h)&&apre(S.ore,dow(d),h)&&fut(d,h)&&clear(d,h)&&S.log[K(d,h)+'|'+id]!=='out'&&fits(at(d,h),p,gymAt(d,h)))o.push([d,h]);
   open(`<h3>${one?'Lezione':'Recupero'} di ${E(first(p))}</h3><p class="mut">${one?'Vale una volta sola. Scegli il giorno':'Posti liberi quando può venire, entro il '+short(c.end)}</p>`+(o.slice(0,m).map(([d,h])=>`<div class="card row"><div class="g"><b>${nice(d)} alle ${hm(h)}</b><span style="display:block">${at(d,h).length?'In gruppo con '+E(at(d,h).map(first).join(', ')):'Libero'}${hop(x=>gymAt(d,x),h,choose(p,x=>gymAt(d,x),h))}</span>${gy(choose(p,x=>gymAt(d,x),h))}</div>${B(`put:${id}:${d}:${h}`,'Metti','v')}</div>`).join('')||'<div class="card mut">Nessun posto libero nelle sue ore fino al '+short(c.end)+'.</div>')+(o.length>m?B(`recover:${id}:${+m+30}`,'Mostra altri giorni','wide'):''));
 },
 find(id){
@@ -277,34 +313,39 @@ find(id){
   const p=P(id),free=[],mv=[];
   for(const c of sortC(p.avail)){if(!apreC(S.ore,c)||p.turns.some(k=>near(k,c)))continue;const w=fixed(c,p),side=beside(c,p);if(!side.length&&fits(w,p,w[0]&&w[0].tg[c])){free.push([c,w]);continue}
     const all=[...w.map(x=>[x,c]),...side];if(all.length===1){const[o,from]=all[0],a=sortC(o.avail).find(k=>apreC(S.ore,k)&&!near(k,c)&&!o.turns.some(t=>t!==from&&near(t,k))&&!p.turns.includes(k)&&k!==from&&!beside(k,o).length&&fits(fixed(k,o),o,gymFx(k[0],+k.slice(2),o)));mv.push([c,o,a,from])}}
-  open(`<h3>Turno per ${E(first(p))}</h3><p class="mut">Solo nei giorni e nelle ore in cui può venire</p>`+free.map(([c,w])=>`<div class="card row"><div class="g"><b>${cell(c)}</b><span style="display:block">${w.length?'In gruppo con '+E(w.map(first).join(', ')):'Libero'}${hop(x=>gymFx(c[0],x,p),+c.slice(2),A._pick(p,c))}</span>${gy(A._pick(p,c))}</div>${B(`fix:${id}:${c}`,'Metti','v')}</div>`).join('')+
-  mv.map(([c,w,a,from])=>`<div class="card"><div class="g"><b>${cell(c)}</b><span>${a?`C’è ${E(first(w))}${from===c?'':' alle '+hm(from.slice(2))}, che però può venire anche ${cell(a).toLowerCase()}`:`C’è ${E(first(w))}${from===c?'':' alle '+hm(from.slice(2))}, che non ha altre ore libere`}</span></div>${a?`<div class="btns">${B(`askMove:${w.id}:${from}:${a}`,'Chiedi a '+E(first(w)))}${B(`swap:${id}:${c}:${w.id}:${a}:${from}`,'Ha detto sì','v')}</div>`:''}</div>`).join('')+(free.length+mv.length?'':'<div class="card mut">Nessun posto nelle sue ore. Tocca Modifica per aggiungerne.</div>'));
+  open(`<h3>Turno per ${E(first(p))}</h3><p class="mut">Solo nei giorni e nelle ore in cui può venire</p>`+free.map(([c,w])=>`<div class="card row"><div class="g"><b>${cell(c)}</b><span style="display:block">${w.length?'In gruppo con '+E(w.map(first).join(', ')):'Libero'}${hop(x=>gymFx(c[0],x,p),+c.slice(2),A._pick(p,c))}${avviso(p,c)}</span>${gy(A._pick(p,c))}</div>${B(`fix:${id}:${c}`,'Metti','v')}</div>`).join('')+
+  mv.map(([c,w,a,from])=>`<div class="card"><div class="g"><b>${cell(c)}</b><span>${a?`C’è ${E(first(w))}${from===c?'':' alle '+hm(from.slice(2))}, che però può venire anche ${cell(a).toLowerCase()}${avviso(w,a)}`:`C’è ${E(first(w))}${from===c?'':' alle '+hm(from.slice(2))}, che non ha altre ore libere`}</span></div>${a?`<div class="btns">${B(`askMove:${w.id}:${from}:${a}`,'Chiedi a '+E(first(w)))}${B(`swap:${id}:${c}:${w.id}:${a}:${from}`,'Ha detto sì','v')}</div>`:''}</div>`).join('')+(free.length+mv.length?'':'<div class="card mut">Nessun posto nelle sue ore. Tocca Modifica per aggiungerne.</div>'));
 },
-_join(p,c){freeze(p,true);if(!p.active)wake(p);p.tg[c]=A._pick(p,c);p.turns.push(c)},
+_join(p,c){freeze(p,true);if(!p.active)wake(p);p.tg[c]=A._pick(p,c);salta(p,c);p.turns.push(c)},
 _pick(p,c){return choose(p,x=>gymFx(c[0],x,p),+c.slice(2))},
 turnGym(id,c){const p=P(id),g=p.gyms[(p.gyms.indexOf(p.tg[c])+1)%p.gyms.length];act(cell(c)+': '+S.gyms[g],()=>{freeze(p,true);p.tg[c]=g});A.person(id)},
 fix(id,c){const p=P(id);close();act(first(p)+': '+cell(c),()=>A._join(p,c))},
-swap(id,c,wid,a,from){const p=P(id),w=P(wid);close();act(first(p)+' è dentro, '+first(w)+' passa a '+cell(a).toLowerCase(),()=>{freeze(w,true);w.tg[a]=A._pick(w,a);w.turns=w.turns.map(x=>x===from?a:x);A._join(p,c)})},
+swap(id,c,wid,a,from){const p=P(id),w=P(wid);close();act(first(p)+' è dentro, '+first(w)+' passa a '+cell(a).toLowerCase(),()=>{freeze(w,true);w.tg[a]=A._pick(w,a);salta(w,a);w.turns=w.turns.map(x=>x===from?a:x);A._join(p,c)})},
 askMove(wid,c,a){const w=P(wid);message('Chiedi a '+E(first(w)),`Ciao ${first(w)}! Ti chiedo un favore: possiamo spostare il tuo turno da ${cell(c).toLowerCase()} a ${cell(a).toLowerCase()}? Fammi sapere, grazie!`,w.tel)},
 drop(id,c){const p=P(id);act('Turno tolto',()=>{freeze(p,true);p.turns=p.turns.filter(x=>x!==c)});A.person(id)},
-pause(id){const p=P(id);close();act(first(p)+' è in pausa, i suoi orari restano salvati',()=>{freeze(p);p.active=false;p.turns=[]})},
-noteNo(i){const n=S.notes[i];act(n.k==='pay'?'Resta da pagare':'Letto',()=>S.notes.splice(i,1))},
+pause(id){const p=P(id);close();act(first(p)+' è in pausa, i suoi orari restano salvati',()=>{arretrato(p);freeze(p);p.active=false;p.turns=[];for(const k in S.log)if(k.endsWith('|'+id)&&S.log[k]==='in'&&fut(k.split('|')[0],+k.split('|')[1]))delete S.log[k]})},
+del(id){const p=P(id),x=due(p);open(`<h3>Eliminare ${E(p.name)}?</h3><p>Spariscono nome, numero, orari, lezioni e pagamenti.${x?' Deve ancora pagarti '+eur(x.eur)+'.':''}</p><p class="mut" style="margin-top:8px">Se pensi che torni, usa Metti in pausa.</p>${B('delOk:'+id,'Sì, elimina','r wide')}${B('person:'+id,'No, torna indietro','wide')}`)},
+delOk(id){const p=P(id);close();act(first(p)+' non c’è più',()=>{S.people=S.people.filter(x=>x!==p);S.notes=S.notes.filter(n=>n.id!==p.id);if(p.cid)S.reqs=S.reqs.filter(r=>r.cid!==p.cid);for(const o of[S.log,S.lg])for(const k in o)if(k.endsWith('|'+id))delete o[k];if(p.re)A._posta(p.re,{k:'via',del:Date.now()})});delete SENT[p.cid];keep(SK,JSON.stringify(SENT))},
+_posta(re,m){S.posta.push({re,m,at:Date.now()});setTimeout(later,9e3)},
+noteNo(i){const n=S.notes[i];act(n.k==='pay'?'Resta da pagare':'Letto',()=>{S.notes.splice(i,1);const p=P(n.id);if(n.k==='pay'&&p)p.payNo=p.pay})},
 noteWho(i){const n=S.notes[i];S.notes.splice(i,1);save();draw();A.who(n.d,n.h)},
-remind(id){const p=P(id),x=due(p);message('Ricorda il pagamento',`Ciao ${first(p)}! Ti ricordo il pagamento di ${eur(x.eur)} (${x.why.toLowerCase()}).${S.how?'\n\nPuoi pagare così:\n'+S.how+'\n\n':' '}Grazie!`,p.tel)},
-paid(id){const p=P(id);close();act(first(p)+' è a posto',()=>A._pay(p))},
-_pay(p){S.notes=S.notes.filter(n=>!(n.id===p.id&&n.k==='pay'));if(p.plan==='singola')p.pk=now();else{p.paidTo=addM(p.paidTo,PLANS[p.plan].m);p.price=list(p.plan,p.n)}},
-turns(id){const p=P(id),c=count(p);message('Manda i turni',`Ciao ${first(p)}! I tuoi allenamenti:\n${p.plan==='singola'?next(p).map(l=>'• '+nice(l.d)+' alle '+hm(l.h)+', '+S.gyms[gymOf(p,l.d,l.h)]).join('\n'):sortC(p.turns).map(c=>'• '+cell(c)+', '+S.gyms[p.tg[c]]).join('\n')}${p.plan==='singola'?'':`\n\nTi restano ${c.left} lezioni su ${p.n}, da usare entro il ${short(c.end)}.`}\n\nSe non puoi venire scrivimi qui.`,p.tel)},
+remind(id){const p=P(id),x=due(p);message('Ricorda il pagamento',`Ciao ${first(p)}! Ti ricordo il pagamento di ${eur(x.eur)} (${x.why.toLowerCase()}).${come()?'\n\nPuoi pagare così:\n'+come()+'\n\n':' '}Grazie!`,p.tel)},
+paid(id,i){const p=P(id),n=i===undefined?0:S.notes[i];close();act(first(p)+(n&&n.fin&&p.plan==='singola'?': pagamento ricevuto':' è a posto'),()=>A._pay(p,n&&n.fin))},
+/* fin: se conferma un «Ho pagato», valgono solo le lezioni fatte fino a quel momento */
+_pay(p,fin){S.notes=S.notes.filter(n=>!(n.id===p.id&&n.k==='pay'));const b=due0(p);p.deb=0;if(!b)return;if(p.plan==='singola'){p.pk=fin||now();if(!due0(p))p.price=list('singola',1)}else{p.paidTo=oltre(p,p.paidTo);p.rin=1}},
+turns(id){const p=P(id),c=count(p);message('Manda i turni',`Ciao ${first(p)}! I tuoi allenamenti:\n${p.plan==='singola'?next(p,365).map(l=>'• '+nice(l.d)+' alle '+hm(l.h)+', '+S.gyms[gymOf(p,l.d,l.h)]).join('\n'):sortC(p.turns).map(c=>'• '+cell(c)+', '+S.gyms[p.tg[c]]).join('\n')}${p.plan==='singola'?'':`\n\n${c.left===1?'Ti resta 1 lezione':`Ti restano ${c.left} lezioni`} su ${p.n}, da usare entro il ${short(c.end)}.`}\n\n${p.cid?'Se non puoi venire, apri la tua app e tocca Non posso.':'Se non puoi venire scrivimi qui.'}`,p.tel)},
 async invite(){const u=await link();if(!u)return;message('Manda l’app','Ciao! Questa è la tua app per allenarti con me. Tocca qui, scegli pacchetto e orari:\n\n'+u);if(local())$('body').insertAdjacentHTML('beforeend',`<a class="btn k wide" target="_blank" href="${u}">Prova: aprila come cliente</a>`)},
 share(){message('Consiglia l’app','Ciao! Io organizzo turni e clienti con questa app, è gratis. Ognuno ha la sua, con i suoi clienti:\n\n'+base)},
 start(){const v=i=>$(i).value.trim(),e=+v('s4');if(!v('s1'))return $('err').textContent='Scrivi il tuo nome.';if(num(v('s2')).length<8)return $('err').textContent='Scrivi il tuo numero WhatsApp.';if(!v('s3'))return $('err').textContent='Scrivi almeno una palestra.';if(!(e>=1&&e<=1000))return $('err').textContent='Scrivi il prezzo in euro.';
-  if(!v('how'))return $('err').textContent='Scegli almeno un modo per pagarti.';
-  S={who:v('s1'),me:v('s2'),how:v('how'),gyms:[v('s3')],off:[],single:Math.round(e),disc:{mensile:10,trimestrale:15,annuale:25},promo:{on:false,name:'Black Friday',pct:20,to:add(today(),7)},log:{},lg:{},notes:[],reqs:[],n:20,people:[]};save();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}boot();A.guide()},
+  if(!v('how'))return $('err').textContent='Scegli almeno un modo per pagarti.';const mz=v('how').split('\n').find(x=>/:\s*$/.test(x));if(mz)return $('err').textContent='Completa questa riga, oppure toglila: '+mz;
+  S={who:v('s1'),me:v('s2'),how:v('how'),gyms:[v('s3')],off:[],single:Math.round(e),disc:{mensile:10,trimestrale:15,annuale:25},promo:{on:false,name:'Black Friday',pct:20,to:add(today(),7)},log:{},lg:{},notes:[],reqs:[],posta:[],n:20,people:[]};save();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}boot();A.guide()},
 demo(){const w=$('s1').value.trim(),t=$('s2').value.trim();S={who:w||'Mario',me:t};seed();boot()},
 payAdd(i){const e=$('how'),x=PAYS[i][1];if(e.value.includes(x.trim()))return e.focus();e.value=(e.value.trim()?e.value.trim()+'\n':'')+x;e.dispatchEvent(new Event('input',{bubbles:true}));e.focus()},
 install(){prompt1&&prompt1.prompt()},
-reqNo(i){const n=S.reqs[i];act('Richiesta tolta',()=>S.reqs.splice(i,1));if(n.re)send({k:'no',ref:n.at,at:Date.now()},n.re.t,n.re.k).catch(()=>{})},
+reqNo(i){const n=S.reqs[i];act('Richiesta tolta',()=>{S.reqs.splice(i,1);if(n.re)A._posta(n.re,{k:'no',ref:n.at})});if(n.cid){delete SENT[n.cid];keep(SK,JSON.stringify(SENT))}},
+reqNew(i){let id;act(S.reqs[i].name+' è tra le tue persone',()=>{id=A._new(S.reqs.splice(i,1)[0])});A.find(id)},
 reqOk(i){const o=same(S.reqs[i]);if(o){act(first(o)+' aggiornato',()=>{const n=S.reqs.splice(i,1)[0];A._upd(o,n)});return A.person(o.id)}let id;act(S.reqs[i].name+' è tra le tue persone',()=>{id=A._new(S.reqs.splice(i,1)[0])});A.find(id)},
-_upd(p,b){const ch=p.plan!==b.plan||p.n!==b.n;if(ch){freeze(p);if(p.plan==='singola')p.start=p.paidTo=today();if(b.plan==='singola'){p.pk=now();p.turns=[]}}Object.assign(p,b);if(ch)p.price=list(b.plan,b.n,true)},
+_upd(p,b){const ch=p.plan!==b.plan||p.n!==b.n;if(ch){arretrato(p);delete p.rin;freeze(p);if(p.plan==='singola'){p.start=p.paidTo=today();p.da=now()}if(b.plan==='singola'){p.pk=now();p.turns=[]}}Object.assign(p,b);if(ch)p.price=list(b.plan,b.n,true)},
 _new(b){const id=++S.n;S.people.push({id,...b,start:today(),since:now(),turns:[],tg:{},active:true,paidTo:today(),pk:now(),price:list(b.plan,b.n,true)});return id},
 new(){draft=blankForm();form()},
 edit(id){const p=P(id);draft={...p,group:p.group?'1':'0',n:String(p.n),avail:[...p.avail],gyms:[...p.gyms]};form()},
@@ -314,34 +355,44 @@ saveP(){
   f.id?A.person(id):A.find(id);
 },
 price(k,s){s=+s;const c=(v,a,b)=>Math.min(b,Math.max(a,v));if(k==='single')S.single=c(S.single+s,5,300);else S.disc[k]=c(S.disc[k]+s*5,0,60);save();draw()},
-offNew(){off=promoOn()?{...S.promo}:{name:PRESETS[0][0],pct:20,to:add(today(),7)};offSheet()},
-offNm(i){off.name=PRESETS[i][0];offSheet()},
+offNew(){off=promoOn()?{...S.promo}:{name:PRESETS[0][0],pct:20,to:add(today(),7)};off.alt=!PRESETS.some(x=>x[0]===off.name);if(off.alt)off.mio=off.name;offSheet()},
+offNm(i){off.name=PRESETS[i][0];off.alt=false;offSheet()},
+offAlt(){off.alt=true;offSheet();$('offName').focus()},
 offPct(v){off.pct=Math.min(70,Math.max(5,off.pct+ +v));offSheet()},
-offOk(){const e=t=>{$('err').textContent=t},d=$('offTo').value;if(!/^\d{4}-\d\d-\d\d$/.test(d))return e('Scegli l’ultimo giorno.');if(d<today())return e('Questo giorno è già passato. Scegline un altro.');off.to=d;close();act(off.name+': −'+off.pct+'% fino al '+short(d),()=>{S.promo={on:true,name:off.name,pct:off.pct,to:d}})},
+offOk(){const e=t=>{$('err').textContent=t},d=$('offTo').value;if(off.alt){off.mio=$('offName').value.trim();if(!off.mio)return e('Scrivi il nome dell’offerta.');off.name=off.mio}if(!/^\d{4}-\d\d-\d\d$/.test(d))return e('Scegli l’ultimo giorno.');if(d<today())return e('Questo giorno è già passato. Scegline un altro.');off.to=d;close();act(off.name+': −'+off.pct+'% fino al '+short(d),()=>{S.promo={on:true,name:off.name,pct:off.pct,to:d}})},
 offNo(){act('Offerta tolta, tornano i prezzi normali',()=>{S.promo.on=false})},
-async sharePromo(){if(!promoOn())return draw();const u=await link(),r=S.promo;if(!u)return;message('Manda l’offerta',`${r.name.toUpperCase()} con TATANKA\n\n${r.pct}% di sconto sui pacchetti di allenamento.\n8 lezioni al mese: ${eur(list('mensile',8)*(1-r.pct/100))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Tocca qui:\n${u}`)},
+async sharePromo(){if(!promoOn())return draw();const u=await link(),r=S.promo;if(!u)return;message('Manda l’offerta',`${r.name.toUpperCase()} con ${S.who}\n\n${r.pct}% di sconto su lezioni e pacchetti.\n8 lezioni al mese: ${eur(list('mensile',8,true))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Tocca qui:\n${u}`,'','Mandala solo a chi ti ha detto che vuole ricevere offerte.')},
 ora(d){oraSheet(+d)},
 oraOn(d){if(!ORE()[d])oraSet(+d,[9,20])},
 oraOff(d){if(ORE()[d])oraSet(+d,0)},
 pausaSi(d){const x=ORE()[d],m=Math.min(Math.max(13,x[0]+1),x[1]-2);oraSet(+d,[x[0],x[1],m,m+1])},
 pausaNo(d){oraSet(+d,ORE()[d].slice(0,2))},
 oraTutti(d){const x=ORE()[d];close();act('Stessi orari in tutti i giorni in cui alleni',()=>{S.ore=ORE().map(o=>o?[...x]:0)})},
-oreOk(){act('Va bene ogni giorno e ogni ora',()=>{S.ore=ORE()})},
+oreOk(){act('Alleni da lunedì a sabato, dalle 7:00 alle 21:30',()=>{S.ore=ORE()})},
 oreVai(){tab='prezzi';draw();$('ore').scrollIntoView()},
 gymAdd(){S.gyms.push('Palestra '+(S.gyms.length+1));save();draw();const e=$('gym'+(S.gyms.length-1));e.focus();e.select()},
 gymDel(i){i=+i;const u=S.people.filter(p=>p.gyms.includes(i)||p.turns.some(c=>p.tg[c]===i));if(u.length)return open(`<h3>${E(S.gyms[i])} è ancora in uso</h3><p>Ci si allena: ${E(u.map(p=>p.name).join(', '))}. Prima cambia la loro palestra.</p>`);act(S.gyms[i]+' tolta',()=>S.off.push(i))},
 backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,box:BOX})],{type:'application/json'}));a.download='tatanka-agenda-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
-empty(){act('Ora manda l’app alle tue persone',()=>{S.demo=false;S.notes=[];S.people=[];S.reqs=[];S.log={};S.lg={}})},
+empty(){if(!S.people.some(p=>p.id>20)&&!S.reqs.some(r=>r.cid)){undo=JSON.stringify(S);S=null;drop(KEY);setup();scrollTo(0,0);return toast('Adesso scrivi i tuoi dati')}
+  act('Ora manda l’app alle tue persone',()=>{S.demo=false;S.promo.on=false;S.people=S.people.filter(p=>p.id>20);S.reqs=S.reqs.filter(r=>r.cid);const v=new Set(S.people.map(p=>p.id));S.notes=S.notes.filter(n=>v.has(n.id));for(const o of[S.log,S.lg])for(const k in o)if(!v.has(+k.split('|')[2]))delete o[k]})},
 reset(){undo=JSON.stringify(S);seed();draw();toast('Prova ricominciata')}
 };
+/* queste finestre guardano molte lezioni: l'indice si fa una volta sola */
+for(const k of['who','find','recover','person']){const f=A[k];A[k]=(...a)=>{const o=LX;LX=logs();try{return f(...a)}finally{LX=o}}}
 Object.assign(A,formOps(()=>draft,()=>form(),()=>S));
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');A[f](...a)}else if(e.target===$('sheet'))close()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');if(!doppio(e,f))A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)listen()});
+/* il telefono resta acceso o si riapre dopo ore: la pagina segue l'ora vera. Non si tocca niente mentre si scrive o c'è una finestra aperta */
+let vista0='',oggi0=today();
+const rinfresca=()=>{if(!S||document.hidden)return;const k=now();if(k===vista0||step>=0||$('sheet').open||scrive())return;if(day===oggi0)day=today();oggi0=today();vista0=k;draw();later()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){listen();rinfresca()}});setInterval(rinfresca,3e4);
+/* stessa app aperta in due finestre: vale sempre l'ultima cosa salvata */
+addEventListener('storage',e=>{if(!e.newValue)return;try{if(e.key===KEY){S=JSON.parse(e.newValue);undo=null;if(step<0)aggiorna()}else if(e.key===BK)BOX=JSON.parse(e.newValue)}catch{}});
+document.addEventListener('pieno',()=>{if(!$('sheet').open)open('<h3>Il telefono è pieno</h3><p>L’app non riesce a salvare. Salva subito una copia dei dati, poi libera spazio.</p>'+B('backup','Salva una copia dei dati','k wide'))});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt1=e;if(!S&&!($('s1')||{}).value)setup()});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('change',e=>{const g=e.target.dataset&&e.target.dataset.g;if(!g)return;const x=[...ORE()[g]];x[+e.target.id[1]]=+e.target.value;if(x.length===4){x[2]=Math.max(x[2],x[0]);x[3]=Math.min(x[3],x[1]);if(x[3]<=x[2])x.length=2}const f=e.target.id;oraSet(+g,x);$(f)&&$(f).focus()});
-document.addEventListener('change',async e=>{if(e.target.id!=='restore'||!e.target.files[0])return;try{const o=JSON.parse(await e.target.files[0].text());if(!Array.isArray(o.people)||!Array.isArray(o.gyms)||!o.log||!o.lg||!o.promo||!o.disc||!Array.isArray(o.reqs))throw 0;if(o.box&&o.box.priv){BOX=o.box;saveBox();if(radio){radio.stop();radio=null}}delete o.box;o.ore=okOre(o.ore);S=o;save();boot();toast('Copia rimessa');undo=null}catch{open('<h3>Questa non è una copia di TATANKA Agenda</h3><p>I tuoi dati non sono cambiati.</p>')}});
+document.addEventListener('change',async e=>{if(e.target.id!=='restore'||!e.target.files[0])return;try{const o=JSON.parse(await e.target.files[0].text());if(!Array.isArray(o.people)||!Array.isArray(o.gyms)||!o.log||!o.lg||!o.promo||!o.disc||!Array.isArray(o.reqs))throw 0;if(o.box&&o.box.priv){BOX=o.box;saveBox();if(radio){radio.stop();radio=null}}delete o.box;o.ore=okOre(o.ore);S=o;undo=null;save();boot();toast('Copia rimessa')}catch{open('<h3>Questa non è una copia di TATANKA Agenda</h3><p>I tuoi dati non sono cambiati.</p>')}});
 if(TTS)speechSynthesis.getVoices();
 document.addEventListener('input',e=>{const g=e.target.id;if(/^gym\d+$/.test(g)){const i=+g.slice(3);S.gyms[i]=e.target.value.trim()||'Palestra '+(i+1);save()}if(S&&['me','who','how'].includes(g)){S[g]=e.target.value.trim()||(g==='who'?'Il tuo allenatore':'');save()}if(e.target.id==='q'){q=e.target.value;$('plist').innerHTML=plist()}});
 recover().then(boot);

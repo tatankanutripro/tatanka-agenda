@@ -1,7 +1,7 @@
 {
  "name": "TATANKA Agenda",
  "short_name": "Agenda",
- "description": "Turni, pacchetti e clienti di chi allena. I dati restano sul telefono.",
+ "description": "Turni, pacchetti e clienti di chi allena.",
  "start_url": "./",
  "scope": "./",
  "id": "./",
