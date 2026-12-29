@@ -194,14 +194,15 @@ const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.stan
 const installa=()=>inApp()||local()?'':prompt1?B('install','Installa sul telefono','k wide'):`<div class="card" style="margin:0 0 12px"><b>Prima mettila sul telefono</b><p class="mut">${ios?'Tocca il tasto Condividi in basso, poi “Aggiungi alla schermata Home”. Dopo aprila da lì, non da questa pagina.':'Tocca i tre puntini in alto, poi “Aggiungi a schermata Home” o “Installa app”.'}</p></div>`;
 function setup(){
   document.querySelector('nav').hidden=true;
-  $('app').innerHTML=`<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header><div class="setup">${installa()}<label for="s1" style="margin-top:0">Come ti chiami?</label><input id="s1" autocomplete="off"><label for="s2">Il tuo numero WhatsApp</label><input id="s2" type="tel" autocomplete="off"><label for="s3">In quale palestra alleni?</label><input id="s3" autocomplete="off" placeholder="Le altre le aggiungi dopo"><label for="s4">Quanto costa una lezione singola?</label><input id="s4" type="number" inputmode="numeric" min="1" max="1000" placeholder="Euro"><label for="how">Come ti pagano i clienti?</label>${payBox('')}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('start','Inizia','r wide')}${B('demo','Prima provo con persone finte','wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Ho già una copia dei dati</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></div>`;
+  $('app').innerHTML=`<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header><div class="setup">${B('film','Guarda il video: come si usa','k wide')}<div style="height:12px"></div>${installa()}<label for="s1" style="margin-top:0">Come ti chiami?</label><input id="s1" autocomplete="off"><label for="s2">Il tuo numero WhatsApp</label><input id="s2" type="tel" autocomplete="off"><label for="s3">In quale palestra alleni?</label><input id="s3" autocomplete="off" placeholder="Le altre le aggiungi dopo"><label for="s4">Quanto costa una lezione singola?</label><input id="s4" type="number" inputmode="numeric" min="1" max="1000" placeholder="Euro"><label for="how">Come ti pagano i clienti?</label>${payBox('')}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('start','Inizia','r wide')}${B('demo','Prima provo con persone finte','wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Ho già una copia dei dati</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></div>`;
 }
 function boot(){
   try{SENT=JSON.parse(localStorage.getItem(SK))||{}}catch{}
   try{S=JSON.parse(localStorage.getItem(KEY)||(local()&&localStorage.getItem('tatanka-agenda-prova-4'))||'null')}catch{S=null}
-  if(!S)return setup();
+  const primo=primaVolta('allenatore');
+  if(!S){setup();if(primo)A.film(true);return}
   S.notes=S.notes||[];S.off=S.off||[];S.who=S.who||'Mario';S.how=S.how||'';
-  day=dow(today())?today():add(today(),1);tab='oggi';draw();listen();
+  day=dow(today())?today():add(today(),1);tab='oggi';draw();listen();if(primo)A.film(true);
 }
 let step=-1,voice=false;
 const TOUR=[
@@ -221,7 +222,9 @@ function showStep(){
   if(voice)say(t+'. '+x);
 }
 const A={
-guide(){open(`<h3>Come funziona</h3><p class="mut">${TOUR.length} passi veloci. Ti mostro io dove toccare.</p>${TTS?B('tour:1','Guida con voce','r wide'):''}${B('tour:0','Solo da leggere','wide')}<a class="btn wide" style="text-align:center;text-decoration:none;color:inherit;padding:12px" target="_blank" rel="noopener" href="guida-allenatore.html">Cosa faccio se…</a>`)},
+play:playFilm,
+film(p){open(filmHTML('allenatore',p===true))},
+guide(){open(`<h3>Come funziona</h3>${B('film','Guarda il video','r wide')}<p class="mut" style="margin-top:14px">Oppure ${TOUR.length} passi veloci nell’app. Ti mostro io dove toccare.</p>${TTS?B('tour:1','Guida con voce','wide'):''}${B('tour:0','Solo da leggere','wide')}<a class="btn wide" style="text-align:center;text-decoration:none;color:inherit;padding:12px" target="_blank" rel="noopener" href="guida-allenatore.html">Cosa faccio se…</a>`)},
 tour(v){close();voice=v==='1';step=0;showStep()},
 go(n){step+=+n;showStep()},
 mute(){voice=!voice;hush();showStep()},

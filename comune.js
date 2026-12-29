@@ -31,7 +31,14 @@ const yearHTML=(di,fn)=>{const t=today(),[Y,M]=t.split('-').map(Number);let o=''
     for(let g=g0;g<=n;g++){const d=iso(new Date(m.getFullYear(),m.getMonth(),g)),x=d<t?null:di(d),c=(d===t?'oggi ':'')+(x?x.c:'');o+=x?`<button class="${c}" data-a="${fn}:${d}" aria-label="${nice(d)}, ${x.l}">${g}<small>${x.t}</small></button>`:`<span class="${c}${d<t?' via':''}">${g}</span>`}
     o+='</div></section>'}return o};
 const TTS='speechSynthesis'in window;
-const hush=()=>{if(TTS)speechSynthesis.cancel()};
+const hush=()=>{if(TTS)speechSynthesis.cancel();const v=document.getElementById('film');if(v)v.pause()};
+/* video guida: si apre da solo la prima volta, poi resta sempre nel tasto in alto */
+const filmHTML=(k,primo)=>`<h3>${primo?'Prima guarda come si usa':'Come si usa'}</h3><p class="mut">Dura un minuto e mezzo. Alza il volume.</p><video id="film" src="video-${k}.mp4" poster="video-${k}.jpg" controls playsinline preload="none"></video><p id="filmno" class="no" hidden>Il video non parte. Controlla internet e riprova.</p><div id="filmgo">${B('play','Fai partire il video','r wide')}</div><div id="filmend">${B('close',primo?'Lo guardo dopo':'Chiudi','wide')}</div>${primo?'<p class="mut" style="margin-top:8px">Lo ritrovi quando vuoi: tasto '+(k==='cliente'?'Aiuto':'Guida')+', in alto a destra.</p>':''}`;
+document.addEventListener('error',e=>{if(e.target.id==='film')document.getElementById('filmno').hidden=false},true);
+document.addEventListener('ended',e=>{if(e.target.id==='film'){const b=document.querySelector('#filmend .btn');b.textContent='Ho capito, inizio';b.classList.add('v')}},true);
+document.addEventListener('play',e=>{if(e.target.id==='film')document.getElementById('filmgo').hidden=true},true);
+const playFilm=()=>{const v=document.getElementById('film');document.getElementById('filmno').hidden=true;if(v.error)v.load();v.play().catch(()=>{})};
+const primaVolta=k=>{const n='tatanka-film-'+k;try{if(localStorage.getItem(n))return false;keep(n,'1')}catch{}return true};
 function say(t){if(!TTS)return;hush();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-').toLowerCase().startsWith('it'));u.lang='it-IT';if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}
 const local=()=>location.protocol==='file:'||['127.0.0.1','localhost'].includes(location.hostname);
 

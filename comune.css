@@ -83,3 +83,4 @@ a.btn{display:block;text-align:center;text-decoration:none;padding:13px;color:in
 .memo{position:sticky;top:0;z-index:3;margin:0 0 4px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;background:var(--bg)}.memo button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border-radius:16px;padding:12px 16px;background:var(--black);color:#fff}.memo b{display:block;font-size:19px;line-height:1.25}.memo svg{flex:none;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.memo .ora{background:var(--red)}.memo .dom{background:#f3c93f;color:#141416}
 nav.due div{grid-template-columns:repeat(2,1fr)}
 .cal .zero{background:none;color:var(--ink);font-weight:400}
+#film{display:block;width:auto;max-width:100%;height:min(50vh,620px);aspect-ratio:9/16;margin:12px auto;border-radius:16px;background:#17171a}

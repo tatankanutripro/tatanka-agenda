@@ -50,7 +50,7 @@ function draw(){
   if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
   const s=ME.snap,hi=head('Ti alleni con '+who(),'Ciao '+E(ME.data.name.split(' ')[0]));
   const ask=ME.ask?`<div class="card"><b>${ME.unsent?'Non ancora inviato':ME.no?'Richiesta non accettata':'Aspetti la conferma di '+who()}</b><p>${pack(ME.ask.plan,ME.ask.n)}</p>${ME.unsent?B('retry','Riprova a inviare','r wide'):ME.no?'<p class="mut">Scrivigli per trovare un’altra soluzione.</p>':write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}! Ti ho mandato la mia scelta dall’app: ${pack(ME.ask.plan,ME.ask.n)}.`,'v')+'<p class="mut" style="margin-top:10px">Così gli suona il telefono. Il messaggio è già scritto.</p>'}</div>`:'';
-  const foot=`<div style="padding:16px">${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
+  const foot=`<div style="padding:16px">${B('film','Guarda il video: come si usa','wide')}${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
   if(!s){$('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+foot;return}
   const outs=ME.outs.filter(x=>K(...x)>=now()),nx=s.next.filter(l=>fut(l[0],l[1])),paid=ME.paid&&Date.now()-ME.paid<864e5;
   $('app').innerHTML=hi+(memo()||'<div style="height:16px"></div>')+ask+
@@ -87,7 +87,9 @@ async function got(m){
 const A={
 close,again(){boot()},anno(){view='anno';draw();scrollTo(0,0)},
 giorno(d){const l=ME.snap.next.filter(x=>x[0]===d);open(`<h3>${nice(d)[0].toUpperCase()+nice(d).slice(1)}</h3>`+l.map(([d,h,g])=>`<div class="card"><b style="font-size:24px">Alle ${hm(h)}</b><p>${E(g)}</p>${isOut(d,h)?'<p class="mut">Hai avvisato che non vieni.</p>':fut(d,h)?B(`out:${d}:${h}`,'Non posso venire','wide'):''}</div>`).join(''))},home(){view='home';draw();scrollTo(0,0)},
-how(){const h=STEPS();open(`<h3>Come funziona</h3>${h.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${E(x)}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Vedi solo le tue cose. Qui non servono password e non si paga dall’app.</p>${TTS?B('voice','Ascolta','r wide'):''}`)},
+play:playFilm,
+film(p){open(filmHTML('cliente',p===true))},
+how(){const h=STEPS();open(`<h3>Come funziona</h3>${B('film','Guarda il video','r wide')}<div style="height:12px"></div>${h.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${E(x)}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Vedi solo le tue cose. Qui non servono password e non si paga dall’app.</p>${TTS?B('voice','Ascolta','wide'):''}`)},
 voice(){say(STEPS().join(' Poi: '))},
 edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
 async saveP(){
@@ -129,6 +131,7 @@ async function boot(){
   if(!ME)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Ti serve il tuo link</h1></header><div class="card" style="margin-top:16px"><p>Apri il link che ti ha mandato il tuo allenatore. Se non funziona, chiedigli di mandartelo di nuovo.</p></div>');
   lib().catch(()=>{});
   if(ME.data){view='home';draw();tuneIn();if(ME.queue.length)flush()}else{draft=blankForm();view='form';draw()}
+  if(primaVolta('cliente'))A.film(true);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
