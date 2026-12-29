@@ -1,5 +1,5 @@
 /* TATANKA Agenda: prima la rete, la copia salvata serve solo senza internet. Tocca solo le proprie copie. */
-const C='agenda-4',F=['./','index.html','cliente.html','comune.js','comune.css','manifest.json','icon_192.png','logo.png','guida-allenatore.html','guida-cliente.html'];
+const C='agenda-5',F=['./','index.html','cliente.html','comune.js','comune.css','manifest.json','icon_192.png','logo.png','guida-allenatore.html','guida-cliente.html'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('agenda-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

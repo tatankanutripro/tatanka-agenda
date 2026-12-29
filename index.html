@@ -50,10 +50,13 @@ const promoOn=()=>cfgOn(S),list=(plan,n,promo)=>cost(S,plan,n,promo),listino=()=
 function has(p,d,h){const l=S.log[K(d,h)+'|'+p.id];return l?l==='in':p.active&&K(d,h)>=p.since&&p.turns.includes(dow(d)+'-'+h)}
 const at=(d,h)=>S.people.filter(p=>has(p,d,h));
 const isOut=(d,h)=>S.people.filter(p=>S.log[K(d,h)+'|'+p.id]==='out'&&p.active);
-function lessons(p,a,b){const o=[];for(let d=a;d<b;d=add(d,1))for(const h of HOURS)if(has(p,d,h))o.push({d,h,past:K(d,h)<now()});return o}
+function lessons(p,a,b){const o=[],n=now(),w={},x={};
+  for(const c of p.turns)(w[c[0]]=w[c[0]]||[]).push(+c.slice(2));
+  for(const k in S.log)if(k.endsWith('|'+p.id)){const[d,h]=k.split('|');if(d>=a&&d<b)(x[d]=x[d]||[]).push(+h)}
+  for(let d=a;d<b;d=add(d,1))for(const h of[...new Set([...(w[dow(d)]||[]),...(x[d]||[])])].sort((i,j)=>i-j))if(has(p,d,h))o.push({d,h,past:K(d,h)<n});return o}
 function period(p){let k=0;while(addM(p.start,k+1)<=today())k++;return[addM(p.start,k),addM(p.start,k+1)]}
 function count(p){const[a,b]=period(p),l=lessons(p,a,b),done=l.filter(x=>x.past).length;return{done,left:Math.max(0,p.n-done),rec:p.active&&p.plan!=='singola'?Math.max(0,p.n-l.length):0,end:add(b,-1),b}}
-const next=p=>lessons(p,today(),add(today(),60)).filter(l=>!l.past);
+const next=(p,g=60)=>lessons(p,today(),add(today(),g)).filter(l=>!l.past);
 function wake(p){p.active=true;p.start=today();if(p.paidTo<today())p.paidTo=today();p.price=list(p.plan,p.n,true)}
 function due(p){
   if(p.plan==='singola'){const n=lessons(p,p.pk>'1'?p.pk.slice(0,10):p.start,add(today(),1)).filter(x=>x.past&&K(x.d,x.h)>=p.pk).length;return n?{eur:n*p.price,why:n===1?'1 lezione fatta':n+' lezioni fatte'}:null}
@@ -94,6 +97,7 @@ function slot(d,h,empty){
   return o;
 }
 const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="guide">Guida</button></div></header>`;
+let anno=false;const vista=()=>`<div class="seg" style="padding:14px 16px 0"><button class="${anno?'':'on'}" data-a="vista:0">Settimana</button><button class="${anno?'on':''}" data-a="vista:1">Tutto l’anno</button></div>`;
 const V={
 oggi(){
   const t=today(),d=dow(t)?t:add(t,1);let o=head(`TATANKA Agenda · <span id="live" class="live">${live?'● In diretta':'Non in linea'}</span>`,G[dow(t)]+' '+short(t))+(S.demo?'<p class="demo">Prova con nomi e prezzi di esempio</p>':'');
@@ -108,7 +112,8 @@ oggi(){
   return o;
 },
 settimana(){
-  const t=today(),mon=add(day,1-(dow(day)||7));let o=head('Turni',G[dow(day)]+' '+short(day))+'<div class="days">';
+  if(anno){const n={};for(const p of S.people)for(const l of next(p,365))n[l.d]=(n[l.d]||0)+1;return head('Tutto l’anno','Turni')+vista()+'<p class="mut" style="padding:0 20px 4px">Il numero dice quante persone alleni quel giorno. Tocca un giorno per aprirlo.</p>'+yearHTML(d=>dow(d)?{c:n[d]?'':'zero',t:n[d]||'',l:(n[d]||0)+' lezioni'}:null,'apri')}
+  const t=today(),mon=add(day,1-(dow(day)||7));let o=head('Turni',G[dow(day)]+' '+short(day))+vista()+'<div class="days">';
   for(let i=0;i<6;i++){const d=add(mon,i);o+=`<button class="${d===day?'on':''}" data-a="day:${d}">${G[i+1].slice(0,3)}<b>${D(d).getDate()}</b></button>`}
   return o+`</div><div class="btns" style="margin:0 16px 14px">${B('day:'+add(day,-7),'‹ Prima')}${B('day:'+(dow(t)?t:add(t,1)),'Oggi')}${B('day:'+add(day,7),'Dopo ›')}</div>`+HOURS.map(h=>slot(day,h,true)).join('');
 },
@@ -171,7 +176,7 @@ function inbox(o){
   run(n.name+' ha scelto: '+PLANS[n.plan].t,()=>{S.reqs=S.reqs.filter(x=>!me(x));S.reqs.unshift(n)});
 }
 /* a ogni cliente mandiamo solo le sue cose, mai quelle degli altri */
-function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me,S.how),name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p).slice(0,12).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
+function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me,S.how),name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p,365).slice(0,400).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
 function later(){clearTimeout(lt);lt=setTimeout(sync,1200)}
 async function sync(){
   if(!S||!BOX||!live)return;if(busy){again=true;return}busy=true;
@@ -204,12 +209,12 @@ const TOUR=[
 ['oggi','[data-a^="reqOk"]','Chi vuole allenarsi con te','La persona compila la sua app e tu la vedi comparire qui, da sola. Il numero rosso in basso, su Oggi, dice quante novità ti aspettano. Tocca Trova il turno e l’app ti dice dove metterla.'],
 ['oggi','.card:not(.past) [data-a^="out:"]','Qualcuno non viene?','Tocca Non viene. L’app libera il posto e ti mostra subito chi può venire a quell’ora.'],
 ['oggi','[data-a^="paid:"]','I pagamenti','I soldi si danno fuori dall’app. Lei ti dice solo a chi ricordarlo. Tocca Ricorda per scrivergli e Fatto quando è a posto.'],
-['settimana','.free','I posti liberi','In Turni scegli un giorno. Ogni posto libero ti dice quante persone possono venire. Toccalo per vedere chi sono.'],
+['settimana','.free','I posti liberi','In Turni scegli un giorno, oppure Tutto l’anno per vedere i prossimi dodici mesi. Ogni posto libero ti dice quante persone possono venire. Toccalo per vedere chi sono.'],
 ['persone','[data-a="invite"]','Manda l’app','La persona sceglie da sola palestra, pacchetto e orari. Vede solo le sue cose, mai gli altri clienti. I prezzi li vede già pronti e non può cambiarli. Tu non scrivi niente.'],
 ['persone','#groups .card','I tuoi gruppi','Qui vedi chi c’è in ogni gruppo, il giorno, l’ora e la palestra.'],
 ['prezzi','#gyms','Le tue palestre','Scrivi qui i nomi delle palestre. Ne aggiungi quante vuoi. Più in basso trovi il tuo numero, i prezzi, le offerte e la copia dei dati. Hai finito: la guida resta sempre in alto, sul tasto Guida.']];
 function showStep(){
-  const[k,sel,t,x]=TOUR[step];tab=k;q='';if(k==='settimana'){day=add(today(),1);while(!dow(day)||!HOURS.some(h=>!at(day,h).length&&freeAt(day,h).length)&&day<add(today(),7))day=add(day,1)}draw();document.body.classList.add('tour');$('veil').hidden=$('tour').hidden=false;$('toast').hidden=true;
+  const[k,sel,t,x]=TOUR[step];tab=k;q='';anno=false;if(k==='settimana'){day=add(today(),1);while(!dow(day)||!HOURS.some(h=>!at(day,h).length&&freeAt(day,h).length)&&day<add(today(),7))day=add(day,1)}draw();document.body.classList.add('tour');$('veil').hidden=$('tour').hidden=false;$('toast').hidden=true;
   let el=[...document.querySelectorAll('#app '+sel)].find((x,i,a)=>sel!=='.free'||/person/.test(x.textContent)||!a.some(y=>/person/.test(y.textContent)))||document.querySelector('header');el=el.closest('.card')||el;el.classList.add('spot');
   scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-90));
   $('tour').innerHTML=`<div class="top"><span class="mut">${step+1} di ${TOUR.length}</span>${TTS?B('mute',voice?'Voce accesa':'Voce spenta'):''}</div><h3>${t}</h3><p>${x}</p><div class="btns">${step?B('go:-1','Indietro'):B('endTour','Chiudi')}${step<TOUR.length-1?B('go:1','Avanti','r'):B('endTour','Ho capito','v')}</div>${step&&step<TOUR.length-1?B('endTour','Chiudi la guida','wide'):''}`;
@@ -221,7 +226,7 @@ tour(v){close();voice=v==='1';step=0;showStep()},
 go(n){step+=+n;showStep()},
 mute(){voice=!voice;hush();showStep()},
 endTour(){hush();step=-1;document.body.classList.remove('tour');$('veil').hidden=$('tour').hidden=true;tab='oggi';draw();scrollTo(0,0)},
-tab(k){tab=k;q='';draw();scrollTo(0,0)}, close, day(d){day=dow(d)?d:add(d,1);draw()},
+tab(k){tab=k;q='';draw();scrollTo(0,0)}, close, vista(v){anno=v==='1';draw();scrollTo(0,0)}, apri(d){anno=false;day=d;draw();scrollTo(0,0)}, day(d){day=dow(d)?d:add(d,1);draw()},
 undo(){if(undo){S=JSON.parse(undo);undo=null;save();draw()}$('toast').hidden=true},
 person(id){
   const p=P(id),c=count(p),x=due(p);
@@ -240,9 +245,9 @@ who(d,h){
 ask(id,d,h){message('Chiedi a '+E(first(P(id))),`Ciao ${first(P(id))}! Si è liberato un posto ${nice(d)} alle ${hm(h)} a ${S.gyms[choose(P(id),x=>gymAt(d,x),+h)]}. Vuoi venire ad allenarti?`,P(id).tel)},
 put(id,d,h){close();act(first(P(id))+' viene '+nice(d)+' alle '+hm(h),()=>{if(!P(id).active){wake(P(id));P(id).pk=now()}S.lg[K(d,h)+'|'+id]=choose(P(id),x=>gymAt(d,x),+h);S.log[K(d,h)+'|'+id]='in'})},
 unput(id,d,h){act('Lezione tolta',()=>{const x=K(d,h)+'|'+id;if(P(id).turns.includes(dow(d)+'-'+h))S.log[x]='out';else delete S.log[x]});A.person(id)},
-recover(id){
-  const p=P(id),one=p.plan==='singola',c=one?{b:add(today(),21),end:add(today(),20)}:count(p),o=[];for(let d=today();d<c.b;d=add(d,1))if(!lessons(p,d,add(d,1)).length)for(const h of HOURS)if(fut(d,h)&&clear(d,h)&&p.avail.includes(dow(d)+'-'+h)&&S.log[K(d,h)+'|'+id]!=='out'&&fits(at(d,h),p,gymAt(d,h)))o.push([d,h]);
-  open(`<h3>${one?'Lezione':'Recupero'} di ${E(first(p))}</h3><p class="mut">${one?'Vale una volta sola. Scegli il giorno':'Posti liberi quando può venire, entro il '+short(c.end)}</p>`+(o.slice(0,20).map(([d,h])=>`<div class="card row"><div class="g"><b>${nice(d)} alle ${hm(h)}</b><span style="display:block">${at(d,h).length?'In gruppo con '+E(at(d,h).map(first).join(', ')):'Libero'}${hop(x=>gymAt(d,x),h,choose(p,x=>gymAt(d,x),h))}</span>${gy(choose(p,x=>gymAt(d,x),h))}</div>${B(`put:${id}:${d}:${h}`,'Metti','v')}</div>`).join('')||'<div class="card mut">Nessun posto libero nelle sue ore fino al '+short(c.end)+'.</div>'));
+recover(id,m=20){
+  const p=P(id),one=p.plan==='singola',c=one?{b:add(today(),365),end:add(today(),364)}:count(p),o=[];for(let d=today();d<c.b;d=add(d,1))if(!lessons(p,d,add(d,1)).length)for(const h of HOURS)if(fut(d,h)&&clear(d,h)&&p.avail.includes(dow(d)+'-'+h)&&S.log[K(d,h)+'|'+id]!=='out'&&fits(at(d,h),p,gymAt(d,h)))o.push([d,h]);
+  open(`<h3>${one?'Lezione':'Recupero'} di ${E(first(p))}</h3><p class="mut">${one?'Vale una volta sola. Scegli il giorno':'Posti liberi quando può venire, entro il '+short(c.end)}</p>`+(o.slice(0,m).map(([d,h])=>`<div class="card row"><div class="g"><b>${nice(d)} alle ${hm(h)}</b><span style="display:block">${at(d,h).length?'In gruppo con '+E(at(d,h).map(first).join(', ')):'Libero'}${hop(x=>gymAt(d,x),h,choose(p,x=>gymAt(d,x),h))}</span>${gy(choose(p,x=>gymAt(d,x),h))}</div>${B(`put:${id}:${d}:${h}`,'Metti','v')}</div>`).join('')||'<div class="card mut">Nessun posto libero nelle sue ore fino al '+short(c.end)+'.</div>')+(o.length>m?B(`recover:${id}:${+m+30}`,'Mostra altri giorni','wide'):''));
 },
 find(id){
   if(P(id).plan==='singola')return A.recover(id);

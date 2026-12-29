@@ -16,6 +16,7 @@
 </head>
 <body>
 <main id="app"></main>
+<nav class="due" aria-label="Sezioni" hidden><div id="nav"></div></nav>
 <div id="toast" role="status" hidden></div>
 <dialog id="sheet"><div id="body"></div></dialog>
 <script src="comune.js"></script>
@@ -23,7 +24,7 @@
 {
 /* App del cliente. Qui ci sono solo i dati di questa persona: quelli degli altri non arrivano mai su questo telefono. */
 const LAST='tatanka-cliente-ultimo',key=t=>'tatanka-cliente-'+t;
-let ME=null,draft=null,view='home',radio=null,tt,all=false;
+let ME=null,draft=null,view='home',radio=null,tt;
 const save=()=>{keep(key(ME.t),JSON.stringify(ME));keep(LAST,ME.t)};
 const load=t=>{try{return JSON.parse(localStorage.getItem(key(t)))}catch{return null}};
 const open=h=>{$('body').innerHTML='<button class="x" data-a="close" aria-label="Chiudi">×</button>'+h;if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0};
@@ -32,18 +33,29 @@ const toast=t=>{$('toast').innerHTML=`<span>${E(t)}</span>`;$('toast').hidden=fa
 const who=()=>E(ME.c.w),write=(t,text,c='')=>`<a class="btn wide ${c}" target="_blank" rel="noopener" href="https://wa.me/${num(ME.c.m)}?text=${encodeURIComponent(text)}">${t}</a>`;
 const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="how">Aiuto</button></div></header>`;
 const pack=(plan,n)=>PLANS[plan].t+(plan==='singola'?'':', '+n+' lezioni al mese');
-const STEPS=()=>['Scegli la palestra, il pacchetto e quante lezioni vuoi al mese. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.','Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. Se non puoi venire, tocca Non posso.'];
+const STEPS=()=>['Scegli la palestra, il pacchetto e quante lezioni vuoi al mese. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.','Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. In alto resta sempre scritto il prossimo allenamento. Nel Calendario vedi tutto l’anno. Se non puoi venire, tocca Non posso.'];
+
+const IC={home:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',anno:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'};
+const isOut=(d,h)=>ME.outs.some(x=>x[0]===d&&x[1]===h),coming=()=>(ME.snap?ME.snap.next:[]).filter(l=>K(l[0],l[1])>=now()&&!isOut(l[0],l[1]));
+/* promemoria: resta fermo in alto mentre si scorre. Rosso oggi, giallo domani, nero più avanti */
+function memo(){
+  if(!ME.snap)return'';const l=coming()[0];if(!l)return'';const[d,h,g]=l,n=Math.round((D(d)-D(today()))/864e5),t=coming().filter(x=>x[0]===d);
+  return`<div class="memo" role="status"><button data-a="giorno:${d}" class="${n?n===1?'dom':'':'ora'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><span><b>${n?n===1?'Domani ti alleni':nice(d)[0].toUpperCase()+nice(d).slice(1):'Oggi ti alleni'} alle ${t.map(x=>hm(x[1])).join(' e ')}</b>${E(g)}${n>1?' · tra '+n+' giorni':n?'':fut(d,h)?'':' · è adesso'}</span></button></div>`}
+const bar=()=>{const n=document.querySelector('nav');n.hidden=!ME.snap||view==='form';$('nav').innerHTML=[['home','Le mie lezioni'],['anno','Calendario']].map(([k,t])=>`<button data-a="${k}" ${view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>${t}</button>`).join('')};
 
 function draw(){
+  bar();
+  if(view==='anno'){const m={};for(const l of ME.snap.next)if(fut(l[0],l[1])||coming().includes(l))(m[l[0]]=m[l[0]]||[]).push(l);const n=coming().length;
+    $('app').innerHTML=head('I prossimi dodici mesi','Calendario')+memo()+`<p style="padding:6px 20px 4px">${n?`<b>${n===1?'1 lezione prenotata':n+' lezioni prenotate'}</b>. I giorni verdi sono quelli in cui ti alleni. Toccane uno per vedere l’ora.`:'Nessuna lezione prenotata per ora.'}</p>`+yearHTML(d=>m[d]?{c:m[d].every(l=>isOut(l[0],l[1]))?'no':'',t:hm(m[d][0][1]),l:'lezione alle '+m[d].map(l=>hm(l[1])).join(' e ')}:null,'giorno');return}
   if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
   const s=ME.snap,hi=head('Ti alleni con '+who(),'Ciao '+E(ME.data.name.split(' ')[0]));
   const ask=ME.ask?`<div class="card"><b>${ME.unsent?'Non ancora inviato':ME.no?'Richiesta non accettata':'Aspetti la conferma di '+who()}</b><p>${pack(ME.ask.plan,ME.ask.n)}</p>${ME.unsent?B('retry','Riprova a inviare','r wide'):ME.no?'<p class="mut">Scrivigli per trovare un’altra soluzione.</p>':write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}! Ti ho mandato la mia scelta dall’app: ${pack(ME.ask.plan,ME.ask.n)}.`,'v')+'<p class="mut" style="margin-top:10px">Così gli suona il telefono. Il messaggio è già scritto.</p>'}</div>`:'';
   const foot=`<div style="padding:16px">${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}</div>`;
   if(!s){$('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+foot;return}
   const outs=ME.outs.filter(x=>K(...x)>=now()),nx=s.next.filter(l=>fut(l[0],l[1])),paid=ME.paid&&Date.now()-ME.paid<864e5;
-  $('app').innerHTML=hi+'<div style="height:16px"></div>'+ask+
+  $('app').innerHTML=hi+(memo()||'<div style="height:16px"></div>')+ask+
   (s.due?`<h2>Da pagare</h2><div class="card"><b style="font-size:26px">${eur(s.due[0])}</b><b style="display:block;margin-top:8px">Come paghi</b><p style="white-space:pre-line;overflow-wrap:anywhere;user-select:text">${ME.c.h?E(ME.c.h):'Chiedi a '+who()+' come preferisce.'}</p>${ME.c.h?B('copy','Copia','wide'):''}${paid?`<p class="mut" style="margin-top:8px">Hai detto che hai pagato. ${who()} deve confermare.</p>`:B('pay','Ho pagato','v wide')}</div>`:'')+
-  `<h2>Le tue lezioni</h2>`+((all?nx:nx.slice(0,4)).map(([d,h,g])=>{const o=outs.some(x=>x[0]===d&&x[1]===h);return`<div class="card row"><div class="g"><b>${nice(d)} alle ${hm(h)}</b><span style="display:block">${o?'Hai avvisato che non vieni':E(g)}</span></div>${o?'':B(`out:${d}:${h}`,'Non posso')}</div>`}).join('')||`<div class="card mut">${s.active?'Nessuna lezione fissata. '+who()+' la aggiunge e la vedi qui.':'Sei in pausa. Quando vuoi tornare, scrivi a '+who()+'.'}</div>`)+(nx.length>4&&!all?`<div style="padding:0 16px">${B('all','Mostra tutte','wide')}</div>`:'')+
+  `<h2>Le tue lezioni</h2>`+(nx.slice(0,4).map(([d,h,g])=>{const o=outs.some(x=>x[0]===d&&x[1]===h);return`<div class="card row"><div class="g"><b>${nice(d)} alle ${hm(h)}</b><span style="display:block">${o?'Hai avvisato che non vieni':E(g)}</span></div>${o?'':B(`out:${d}:${h}`,'Non posso')}</div>`}).join('')||`<div class="card mut">${s.active?'Nessuna lezione fissata. '+who()+' la aggiunge e la vedi qui.':'Sei in pausa. Quando vuoi tornare, scrivi a '+who()+'.'}</div>`)+(nx.length>4?`<div style="padding:0 16px">${B('anno','Vedi tutto l’anno','wide')}</div>`:'')+
   (s.active&&s.plan!=='singola'?`<h2>Il tuo pacchetto</h2><div class="card"><b>Ti restano ${s.left} lezioni su ${s.n}</b><p class="mut">${PLANS[s.plan].t}. Da usare entro il ${short(s.end)}. Se ne salti una, la recuperi entro quella data.</p></div>`:'')+
   foot;
 }
@@ -64,16 +76,17 @@ async function got(m){
   try{
     const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',day=d=>/^\d{4}-\d\d-\d\d$/.test(d);
     ME.c=openCfg(o.c);
-    ME.snap={at,active:!!o.active,plan,n:+o.n||1,left:+o.left||0,end:day(o.end)?o.end:today(),next:o.next.filter(l=>day(l[0])&&HOURS.includes(l[1])).map(l=>[l[0],l[1],String(l[2])]),due:o.due?[+o.due[0]||0]:0};
+    ME.snap={at,active:!!o.active,plan,n:+o.n||1,left:+o.left||0,end:day(o.end)?o.end:today(),next:o.next.filter(l=>day(l[0])&&HOURS.includes(l[1])).map(l=>[l[0],l[1],String(l[2])]).slice(0,400),due:o.due?[+o.due[0]||0]:0};
     if(!ME.snap.due)ME.paid=0;
     ME.outs=ME.outs.filter(x=>ME.snap.next.some(l=>l[0]===x[0]&&l[1]===x[1]));
     if(ME.ask&&ME.ask.plan===plan&&(plan==='singola'||ME.ask.n===ME.snap.n)){ME.ask=null;ME.no=false}
     if(!ME.ask)ME.data={name:String(o.name),tel:String(o.tel||''),group:!!o.group,plan,n:ME.snap.n,avail:o.avail.filter(c=>/^[1-6]-\d{1,2}(\.5)?$/.test(c)),gyms:o.gyms.filter(Number.isInteger)};
-    save();if(view==='home')draw();
+    save();if(view!=='form')draw();
   }catch{}
 }
 const A={
-close,again(){boot()},home(){view='home';draw();scrollTo(0,0)},
+close,again(){boot()},anno(){view='anno';draw();scrollTo(0,0)},
+giorno(d){const l=ME.snap.next.filter(x=>x[0]===d);open(`<h3>${nice(d)[0].toUpperCase()+nice(d).slice(1)}</h3>`+l.map(([d,h,g])=>`<div class="card"><b style="font-size:24px">Alle ${hm(h)}</b><p>${E(g)}</p>${isOut(d,h)?'<p class="mut">Hai avvisato che non vieni.</p>':fut(d,h)?B(`out:${d}:${h}`,'Non posso venire','wide'):''}</div>`).join(''))},home(){view='home';draw();scrollTo(0,0)},
 how(){const h=STEPS();open(`<h3>Come funziona</h3>${h.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${E(x)}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Vedi solo le tue cose. Qui non servono password e non si paga dall’app.</p>${TTS?B('voice','Ascolta','r wide'):''}`)},
 voice(){say(STEPS().join(' Poi: '))},
 edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
@@ -90,7 +103,6 @@ out(d,h){open(`<h3>Non puoi venire?</h3><p>${nice(d)} alle ${hm(h)}. ${who()} li
 async outOk(d,h){h=+h;ME.outs.push([d,h]);ME.queue.push({k:'out',cid:ME.cid,d,h,at:Date.now()});save();draw();
   open(`<h3>Va bene</h3><p>${who()} lo vede nella sua app.${d<=add(today(),1)?' Manca poco: avvisalo anche su WhatsApp.':''}</p>${write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}. Non riesco a venire ${nice(d)} alle ${hm(h)}. Possiamo recuperare?`,'v')}`);await flush()},
 copy(){navigator.clipboard.writeText(ME.c.h).then(()=>toast('Copiato'),()=>toast('Tieni premuto sul testo per copiarlo'))},
-all(){all=true;draw()},
 async pay(){ME.paid=Date.now();ME.queue.push({k:'pay',cid:ME.cid,at:Date.now()});save();draw();toast(await flush()===false?'Partirà appena torna la rete':'Fatto: '+ME.c.w+' deve confermare')},
 /* L'icona sulla schermata Home su iPhone ha una memoria sua: per questo, solo mentre la finestra è aperta, l'indirizzo contiene anche la chiave di questa persona. */
 home1(){const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
@@ -120,7 +132,8 @@ async function boot(){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&ME.data){if(view==='home')draw();tuneIn()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&ME.data){if(view!=='form')draw();tuneIn()}});
+setInterval(()=>{if(!document.hidden&&ME&&ME.snap&&view==='home'&&!$('sheet').open)draw()},6e4);
 addEventListener('hashchange',()=>{if(location.hash.length>1)boot()});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 recover().then(boot);

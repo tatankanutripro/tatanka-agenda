@@ -22,6 +22,14 @@ const num=t=>{let n=String(t||'').replace(/[^\d+]/g,'');if(n.startsWith('+'))ret
 const wa=(text,tel)=>`<a class="btn v wide" target="_blank" rel="noopener" href="https://wa.me/${num(tel)}?text=${encodeURIComponent(text)}">Apri WhatsApp</a>`;
 const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 const dec=t=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+/* calendario da oggi a un anno: di(d) dice cosa scrivere sotto al giorno ('' = niente), fn è l'azione al tocco */
+const yearHTML=(di,fn)=>{const t=today(),[Y,M]=t.split('-').map(Number);let o='';
+  for(let i=0;i<13;i++){const m=new Date(Y,M-1+i,1),n=new Date(m.getFullYear(),m.getMonth()+1,0).getDate(),nm=m.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+    o+=`<section class="card mese"><h3>${nm[0].toUpperCase()+nm.slice(1)}</h3><div class="cal">${['L','M','M','G','V','S','D'].map(x=>`<i>${x}</i>`).join('')}${'<span></span>'.repeat(i?(m.getDay()+6)%7:0)}`;
+    /* nel mese in corso si parte dalla settimana di oggi */
+    const g0=i?1:Math.max(1,D(t).getDate()-(D(t).getDay()+6)%7);if(!i&&g0===1)o+='<span></span>'.repeat((m.getDay()+6)%7);
+    for(let g=g0;g<=n;g++){const d=iso(new Date(m.getFullYear(),m.getMonth(),g)),x=d<t?null:di(d),c=(d===t?'oggi ':'')+(x?x.c:'');o+=x?`<button class="${c}" data-a="${fn}:${d}" aria-label="${nice(d)}, ${x.l}">${g}<small>${x.t}</small></button>`:`<span class="${c}${d<t?' via':''}">${g}</span>`}
+    o+='</div></section>'}return o};
 const TTS='speechSynthesis'in window;
 const hush=()=>{if(TTS)speechSynthesis.cancel()};
 function say(t){if(!TTS)return;hush();const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(x=>x.lang.replace('_','-').toLowerCase().startsWith('it'));u.lang='it-IT';if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}
