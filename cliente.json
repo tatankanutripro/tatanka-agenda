@@ -1,0 +1,39 @@
+{
+ "name": "I miei allenamenti",
+ "short_name": "Allenamenti",
+ "description": "Le mie lezioni, i miei orari e i miei pagamenti.",
+ "start_url": "./cliente",
+ "scope": "./cliente",
+ "id": "./cliente",
+ "display": "standalone",
+ "orientation": "portrait",
+ "theme_color": "#111111",
+ "background_color": "#111111",
+ "lang": "it",
+ "icons": [
+  {
+   "src": "icon_192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon_512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon_maskable_192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon_maskable_512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

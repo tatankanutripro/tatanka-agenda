@@ -6,7 +6,7 @@
 <title>TATANKA Agenda</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="comune.css">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json"><script>/* iPhone: senza manifest l'icona conserva l'indirizzo intero, con il codice */if(/iPhone|iPad/.test(navigator.userAgent))document.querySelector('[rel=manifest]').remove()</script>
 <link rel="apple-touch-icon" href="icon_192.png">
 <meta name="theme-color" content="#111111">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -49,7 +49,12 @@ const logs=()=>{const m={};for(const k in S.log){const[d,h,i]=k.split('|');(m[i]
 const P=id=>S.people.find(p=>p.id==id);
 
 
-const promoOn=()=>cfgOn(S),list=(plan,n,promo)=>cost(S,plan,n,promo),listino=()=>({gl:GA().map(i=>[i,S.gyms[i]]),single:S.single,disc:S.disc,promo:S.promo,ore:S.ore});
+/* offerta: per tutti, o solo per la persona S.promo.per. pro(p) dice se vale per p. Con promo=2 fa il conto e basta */
+const promoOn=()=>cfgOn(S)&&(!S.promo.per||!!P(S.promo.per)),pro=p=>promoOn()&&(!S.promo.per||!!p&&p.id===S.promo.per),list=(plan,n,promo,p)=>cost(S,plan,n,promo===2||promo&&pro(p)),
+ listino=p=>({gl:GA().map(i=>[i,S.gyms[i]]),single:S.single,disc:S.disc,promo:pro(p)?S.promo:{on:false,name:'',pct:0,to:'0'},ore:S.ore});
+/* offerta per una persona sola: vale sul prossimo pagamento, o su tutte le lezioni singole fino all'ultimo giorno (p.sc) */
+function mettiSc(p){if(p.plan==='singola'){arretrato(p);p.price=list('singola',1,true,p)}else if(p.rin||!due0(p))p.rin=1;else p.price=list(p.plan,p.n,true,p);p.sc=S.promo.to}
+function togliSc(p){if(!p||!p.sc)return;if(p.plan==='singola'){arretrato(p);p.price=list('singola',1)}else if(!p.rin&&due0(p))p.price=list(p.plan,p.n);delete p.sc}
 /* ---------- regole ---------- */
 function has(p,d,h){const l=S.log[K(d,h)+'|'+p.id];return l?l==='in':p.active&&K(d,h)>=p.since&&p.turns.includes(dow(d)+'-'+h)}
 const at=(d,h)=>S.people.filter(p=>has(p,d,h));
@@ -61,10 +66,10 @@ function lessons(p,a,b){const o=[],n=now(),w={},x={};
 function period(p){let k=0;while(addM(p.start,k+1)<=today())k++;return[addM(p.start,k),addM(p.start,k+1)]}
 function count(p){const[a,b]=period(p),l=conta(p,a,b),done=l.filter(x=>x.past).length;return{done,left:Math.max(0,p.n-done),rec:p.active&&p.plan!=='singola'?Math.max(0,p.n-l.length):0,ex:p.plan==='singola'?0:Math.max(0,l.length-p.n),end:add(b,-1),b}}
 const next=(p,g=60)=>lessons(p,today(),add(today(),g)).filter(l=>!l.past);
-function wake(p){p.active=true;p.da=now();delete p.rin;p.start=today();if(p.paidTo<today())p.paidTo=today();p.price=list(p.plan,p.n,true)}
+function wake(p){p.active=true;p.da=now();delete p.rin;p.start=today();if(p.paidTo<today())p.paidTo=today();p.price=list(p.plan,p.n,true,p)}
 /* quanto deve: il pacchetto o le lezioni di adesso, più quello rimasto da prima di un cambio o di una pausa (deb) */
 function due(p){const b=due0(p),a=p.deb||0;return a?{eur:a+(b?b.eur:0),why:b?b.why+', più '+eur(a)+' di prima':'Rimasto da pagare da prima'}:b}
-const prezzo=p=>p.rin?list(p.plan,p.n):p.price;
+const prezzo=p=>p.rin?list(p.plan,p.n,!!S.promo.per,p):p.price;
 /* fine del periodo pagato che comincia in s. Chi è entrato il 31 paga il 28 a febbraio e poi di nuovo il 31 */
 function oltre(p,s){const x=addM(s,PLANS[p.plan].m),g=+p.start.slice(8),v=+s.slice(8),fine=t=>new Date(+t.slice(0,4),+t.slice(5,7),0).getDate();return v===fine(s)&&g>v?x.slice(0,8)+p2(Math.min(g,fine(x))):x}
 /* lezioni che contano nel pacchetto di adesso: non quelle fatte prima che cominciasse (da) */
@@ -76,7 +81,7 @@ function arretrato(p){
   while(s<dom){const e=oltre(p,s);if(conta(p,s,e<dom?e:dom).some(l=>l.past))p.deb=(p.deb||0)+prezzo(p);else if(e>=dom)break;s=e}
   p.paidTo=s}
 /* il prezzo del rinnovo si fissa quando il rinnovo arriva, non mesi prima */
-function rinnovi(){let c=false;for(const p of S.people)if(p.rin&&p.active&&p.paidTo<=add(today(),3)){p.price=prezzo(p);delete p.rin;c=true}if(c)save()}
+function rinnovi(){let c=false;for(const p of S.people)if(p.sc&&p.sc<today()){if(p.plan==='singola'){const g=add(p.sc,1),n=lessons(p,p.pk.slice(0,10),g).filter(x=>K(x.d,x.h)>=p.pk).length;if(n)p.deb=(p.deb||0)+n*p.price;if(p.pk<g)p.pk=g+'|00';p.price=list('singola',1)}delete p.sc;c=true}for(const p of S.people)if(p.rin&&p.active&&p.paidTo<=add(today(),3)){p.price=prezzo(p);delete p.rin;c=true}if(c)save()}
 function due0(p){
   if(p.plan==='singola'){const n=lessons(p,p.pk>'1'?p.pk.slice(0,10):p.start,add(today(),1)).filter(x=>x.past&&K(x.d,x.h)>=p.pk).length;return n?{eur:n*p.price,why:n===1?'1 lezione fatta':n+' lezioni fatte'}:null}
   if(!p.active||p.paidTo>add(today(),3))return null;
@@ -128,7 +133,7 @@ oggi(){
   const t=today();let d=t;for(let i=0;i<7&&!lavoro(d);i++)d=add(d,1);let o=head(`TATANKA Agenda · <span id="live" class="live${live?'':' giu'}">${live?'● Collegata':'Non collegata'}</span>`,G[dow(t)]+' '+short(t))+(S.demo?'<p class="demo">Prova con nomi e prezzi di esempio</p>':'');
   if(!S.ore)o+=`<h2>Quando alleni?</h2><div class="card"><p>Scegli giorni e ore. Chi si allena con te vedrà solo quelli.</p><div class="btns">${B('oreOk','Lunedì-sabato, 7:00-21:30')}${B('oreVai','Scelgo io','r')}</div></div>`;
   if(S.notes.length)o+='<h2>Novità dai clienti</h2>'+S.notes.map((n,i)=>{const p=P(n.id);if(!p)return'';const fut=n.k==='out'&&K(n.d,n.h)>=now();return`<div class="card"><div class="g"><b>${E(p.name)}</b><span>${n.k==='pay'?'Dice di averti pagato'+(n.eur||due(p)?' '+eur(n.eur||due(p).eur):''):n.k==='out'?'Non viene '+nice(n.d)+' alle '+hm(n.h):'Ha aggiornato i suoi orari. I turni non sono cambiati'}<br>${when(n.at)}</span></div><div class="btns">${B('noteNo:'+i,n.k==='pay'?'Non ancora':'Ok')}${n.k==='pay'?B('paid:'+p.id+':'+i,'Sì, ricevuto','v'):fut?B('noteWho:'+i,'Chi può venire?','v'):n.k==='av'?B('person:'+p.id,'Guarda'):''}</div></div>`}).join('');
-  if(S.reqs.length)o+='<h2>Nuove richieste</h2>'+S.reqs.map((n,i)=>`<div class="card"><div class="g"><b>${E(n.name)}</b>${same(n)?`<span${stranger(n,same(n))?' class="no"':''}>${stranger(n,same(n))?'Stesso numero di '+E(same(n).name)+', ma da un altro telefono. Prima chiedi conferma':'È già tra le tue persone: ha cambiato i dati'}</span><br>`:''}<span>${PLANS[n.plan].t}${n.plan==='singola'?'':', '+n.n+' lezioni'} · ${n.group?'anche in gruppo':'da solo'}${n.at?'<br>Arrivata '+when(n.at):''}${n.offer?'<br>Con l’offerta '+E(n.offer):''}<br>Prezzo: ${eur(list(n.plan,n.n,true))}${n.seen&&n.seen!==list(n.plan,n.n,true)?' (nel modulo aveva visto '+eur(n.seen)+')':''}<br>Può venire: ${days(n.avail)}</span><br>${n.gyms.map(gy).join(' ')}</div><div class="btns">${B('reqNo:'+i,'Rifiuta')}${B('reqOk:'+i,same(n)?'Aggiorna':'Trova il turno','v')}</div>${stranger(n,same(n))?B('reqNew:'+i,'È un’altra persona','wide'):''}</div>`).join('');
+  if(S.reqs.length)o+='<h2>Nuove richieste</h2>'+S.reqs.map((n,i)=>`<div class="card"><div class="g"><b>${E(n.name)}</b>${same(n)?`<span${stranger(n,same(n))||forse(n,same(n))?' class="no"':''}>${forse(n,same(n))?'Hai già '+E(same(n).name)+' tra le tue persone. È la stessa?':stranger(n,same(n))?'Stesso numero di '+E(same(n).name)+', ma da un altro telefono. Prima chiedi conferma':'È già tra le tue persone: ha cambiato i dati'}</span><br>`:''}<span>${PLANS[n.plan].t}${n.plan==='singola'?'':', '+n.n+' lezioni'} · ${n.group?'anche in gruppo':'da solo'}${n.at?'<br>Arrivata '+when(n.at):''}${n.offer?'<br>Con l’offerta '+E(n.offer):''}<br>Prezzo: ${eur(list(n.plan,n.n,true,same(n)))}${n.seen&&n.seen!==list(n.plan,n.n,true,same(n))?' (nel modulo aveva visto '+eur(n.seen)+')':''}<br>Può venire: ${days(n.avail)}</span><br>${n.gyms.map(gy).join(' ')}</div><div class="btns">${B('reqNo:'+i,'Rifiuta')}${B('reqOk:'+i,same(n)?'Aggiorna':'Trova il turno','v')}</div>${stranger(n,same(n))||forse(n,same(n))?B('reqNew:'+i,'È un’altra persona','wide'):''}</div>`).join('');
   const l=HOURS.map(h=>slot(d,h)).join('');
   o+=`<h2>${d===t?'Lezioni di oggi':'Oggi riposo. '+nice(d)[0].toUpperCase()+nice(d).slice(1)+':'}</h2>`+(l||'<div class="card mut">Nessuna lezione.</div>');
   const pay=S.people.map(p=>[p,due(p)]).filter(x=>x[1]);
@@ -152,14 +157,17 @@ prezzi(){
   <h2 id="ore">Quando alleni</h2><p class="mut" style="padding:0 20px 10px">Tocca un giorno per cambiarlo. Chi si allena con te vede solo queste ore.</p><div class="card orari">${WK.map(d=>{const x=ORE()[d];return`<button class="line" data-a="ora:${d}"><span class="g"><b>${G[d]}</b><span>${x?oreT(x).replace(', pausa','<br>pausa'):'Non alleni'}</span></span><i class="btn">Cambia</i></button>`}).join('')}</div>${fuori()}
   <h2>I tuoi dati</h2><div class="card"><label for="who" style="margin-top:0">Il tuo nome</label><input id="who" value="${E(S.who)}" autocomplete="off"><label for="me">Il tuo WhatsApp</label><input id="me" type="tel" value="${E(S.me)}" placeholder="Il tuo numero" autocomplete="off"><label for="how">Come ti pagano</label>${payBox(S.how)}<p class="mut">Lo legge solo chi hai già accettato, accanto all’importo.</p><p class="mut" style="margin-top:8px">L’app è solo un promemoria: ricevuta o fattura la fai tu, anche per i contanti.</p></div>
   <h2>I tuoi prezzi</h2><p class="mut" style="padding:0 20px 10px">Li cambi solo tu. Chi compila il modulo li vede e sceglie.</p><div class="card"><div class="line"><b>Lezione singola</b>${st('single',eur(S.single))}</div>${['mensile','trimestrale','annuale'].map(k=>`<div class="line"><div class="g"><b>${PLANS[k].t}</b><span>${eurc(S.single*(1-S.disc[k]/100))} a lezione</span></div>${st(k,'−'+S.disc[k]+'%')}</div>`).join('')}</div>
-  <h2 id="offerta">Offerta</h2>${promoOn()?`<div class="promo"><b style="font-size:22px">${E(pr.name)}</b><strong>−${pr.pct}%</strong>8 lezioni al mese: <s>${eur(list('mensile',8))}</s> <b>${eur(list('mensile',8,true))}</b><br>Fino al ${short(pr.to)}, poi finisce da sola</div><div style="padding:0 16px">${B('sharePromo','Manda l’offerta','v wide')}${B('offNew','Cambia l’offerta','wide')}${B('offNo','Togli l’offerta','wide')}</div>`:`<div class="card"><b>Adesso non c’è nessuna offerta</b><p class="mut">Tutti vedono i prezzi normali.</p>${B('offNew','Crea un’offerta','r wide')}</div>`}
+  <h2 id="offerta">Offerta</h2>${promoOn()?`<div class="promo"><b style="font-size:22px">${E(pr.name)}</b><strong>−${pr.pct}%</strong>${pr.per?`<b>Solo per ${E(P(pr.per).name)}</b><br>`:'<b>Per tutti</b><br>'}${paga(pr.per&&P(pr.per))}<br>Fino al ${short(pr.to)}, poi finisce da sola</div><div style="padding:0 16px">${B('sharePromo','Manda l’offerta','v wide')}${B('offNew','Cambia l’offerta','wide')}${B('offNo','Togli l’offerta','wide')}</div>`:`<div class="card"><b>Adesso non c’è nessuna offerta</b><p class="mut">Tutti vedono i prezzi normali.</p>${B('offNew','Crea un’offerta','r wide')}</div>`}
   <div style="padding:16px">${B('backup','Salva una copia dei dati','k wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Rimetti una copia</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"><p class="mut" style="margin-top:10px">Nella copia ci sono i dati di tutti: non mandarla a nessuno.</p>${B('dati','Come usiamo i dati','wide')}${S.demo?B('empty','Finita la prova: parto con le mie persone','r wide')+B('reset','Ricomincia la prova','wide'):''}</div>`;
 }};
 /* offerta: si prepara in una finestra e non cambia niente finché non si tocca il tasto rosso */
 let off=null;
+const paga=(p,pr=S.promo)=>{const[k,n]=p?[p.plan,p.n]:['mensile',8],sc=cost({...S,promo:{on:true,pct:pr.pct,to:today()}},k,n,true);return(p?(k==='singola'?'Ogni lezione':PLANS[k].t+', '+n+' lezioni al mese'):'8 lezioni al mese')+`: <s>${eur(list(k,n))}</s> <b>${eur(sc)}</b>`};
+/* giorno del prossimo pagamento di un pacchetto */
+const quando=p=>p.plan==='singola'||!p.active?'':p.paidTo>today()?p.paidTo:today();
 function offSheet(){
-  if($('offTo'))off.to=$('offTo').value||off.to;if($('offName'))off.mio=$('offName').value;const y=$('sheet').scrollTop,n=list('mensile',8),sc=cost({...S,promo:{on:true,pct:off.pct,to:today()}},'mensile',8,true);
-  open(`<h3>${promoOn()?'Cambia l’offerta':'Crea un’offerta'}</h3><label>1. Che offerta è?</label><div class="seg">${PRESETS.map((x,i)=>`<button class="${!off.alt&&x[0]===off.name?'on':''}" aria-pressed="${!off.alt&&x[0]===off.name}" data-a="offNm:${i}">${x[0]}</button>`).join('')}<button class="${off.alt?'on':''}" aria-pressed="${!!off.alt}" data-a="offAlt">Altro</button></div>${off.alt?`<label for="offName">Scrivi tu il nome</label><input id="offName" maxlength="30" autocomplete="off" placeholder="Per esempio: Festa della mamma" value="${E(off.mio||'')}">`:''}<label>2. Quanto sconto fai?</label><div class="card row" style="justify-content:center;margin:0"><div class="step"><button data-a="offPct:-5" aria-label="Meno sconto">−</button><b style="font-size:26px">${off.pct}%</b><button data-a="offPct:5" aria-label="Più sconto">+</button></div></div><p class="mut" style="margin-top:8px">8 lezioni al mese: ${eur(sc)} invece di ${eur(n)}</p><label for="offTo">3. Qual è l’ultimo giorno?</label><input id="offTo" type="date" min="${today()}" value="${off.to}"><p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('offOk',promoOn()?'Salva':'Fai partire l’offerta','r wide')}`);$('sheet').scrollTop=y}
+  if($('offTo'))off.to=$('offTo').value||off.to;if($('offName'))off.mio=$('offName').value;if($('offPer'))off.per=+$('offPer').value||0;const y=$('sheet').scrollTop,gente=[...S.people].sort((a,b)=>a.name.localeCompare(b.name)),p=off.una&&off.per?P(off.per):null;
+  open(`<h3>${promoOn()?'Cambia l’offerta':'Crea un’offerta'}</h3><label>1. Che offerta è?</label><div class="seg">${PRESETS.map((x,i)=>`<button class="${!off.alt&&x[0]===off.name?'on':''}" aria-pressed="${!off.alt&&x[0]===off.name}" data-a="offNm:${i}">${x[0]}</button>`).join('')}<button class="${off.alt?'on':''}" aria-pressed="${!!off.alt}" data-a="offAlt">Altro</button></div>${off.alt?`<label for="offName">Scrivi tu il nome</label><input id="offName" maxlength="30" autocomplete="off" placeholder="Per esempio: Festa della mamma" value="${E(off.mio||'')}">`:''}${gente.length?`<label>2. Per chi è?</label><div class="seg"><button class="${off.una?'':'on'}" aria-pressed="${!off.una}" data-a="offChi:0">Per tutti</button><button class="${off.una?'on':''}" aria-pressed="${!!off.una}" data-a="offChi:1">Una persona sola</button></div>${off.una?`<select id="offPer" aria-label="Scegli la persona" style="margin-top:10px"><option value="0">Scegli il nome</option>${gente.map(x=>`<option value="${x.id}" ${x.id===off.per?'selected':''}>${E(x.name)}</option>`).join('')}</select>`:''}`:''}<label>${gente.length?3:2}. Quanto sconto fai?</label><div class="card row" style="justify-content:center;margin:0"><div class="step"><button data-a="offPct:-5" aria-label="Meno sconto">−</button><b style="font-size:26px">${off.pct}%</b><button data-a="offPct:5" aria-label="Più sconto">+</button></div></div><p class="mut" style="margin-top:8px">${paga(p,off)}</p><label for="offTo">${gente.length?4:3}. Qual è l’ultimo giorno?</label><input id="offTo" type="date" min="${today()}" value="${off.to}">${p&&quando(p)?`<p class="${off.to<quando(p)?'no':'mut'}" style="margin-top:8px">${off.to<quando(p)?`${E(first(p))} paga il ${short(quando(p))}: con questa data non prende lo sconto. Metti un giorno più avanti.`:`Lo sconto vale sul prossimo pagamento${quando(p)===today()?'':', il '+short(quando(p))}.`}</p>`:''}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('offOk',promoOn()?'Salva':'Fai partire l’offerta','r wide')}`);$('sheet').scrollTop=y}
 /* orari di chi allena */
 const ORE=()=>S.ore||DEF;
 /* turni già fissati che restano fuori dagli orari nuovi: non si toccano, si fanno solo vedere */
@@ -199,7 +207,22 @@ const card=()=>({...packCfg(listino(),S.who,S.me,''),t:BOX.t,k:BOX.pub});
 async function putMine(){const B0=BOX,c=card(),h=JSON.stringify(c);if(BOX.code&&BOX.code.length===10&&BOX.ch===h&&Date.now()-BOX.cat<3*864e5)return BOX.code;const code=await putCard(c,B0.seed,B0.sk);BOX.code=code;BOX.ch=h;BOX.cat=Date.now();saveBox();return code}
 /* mai link lunghi: se manca la rete si usa il codice già pronto, altrimenti si avvisa */
 async function link(){open('<h3>Preparo il link…</h3>');await box();const u=new URL(local()?'cliente.html':'cliente',base).href;try{return u+'#'+await putMine()}catch{if(BOX&&BOX.code)return u+'#'+BOX.code;open('<h3>Serve internet</h3><p>Il link si prepara con la rete accesa. Controlla e riprova.</p>');return''}}
-const same=n=>S.people.find(p=>n.cid&&p.cid===n.cid)||(num(n.tel)?S.people.find(p=>num(p.tel)===num(n.tel)):undefined);
+const nm=t=>String(t).trim().toLowerCase().replace(/\s+/g,' ');
+const primo=t=>String(t).trim().split(/\s+/)[0].slice(0,30);
+/* si cerca la persona una volta sola, nella rubrica del telefono. undefined: questo telefono non lo permette, si sceglie in WhatsApp. null: ha chiuso senza scegliere */
+async function daRubrica(){
+  if(window.AgendaFile&&AgendaFile.contatto)return new Promise(ok=>{window.contattoScelto=(n,t)=>ok(n||t?{name:n||t,tel:t||''}:null);AgendaFile.contatto()});
+  if(navigator.contacts&&navigator.contacts.select)try{const[c]=await navigator.contacts.select(['name','tel'],{multiple:false});if(!c)return null;const l=(c.tel||[]).filter(num);return{name:(c.name||[])[0]||l[0]||'',tel:l.find(t=>/^393/.test(num(t)))||l[0]||''}}catch{}
+  return undefined}
+/* nel link vanno solo un numero a caso e il nome di battesimo. Cognome e telefono restano qui */
+function invito(c,extra){
+  S.inv=S.inv||{};const e=c.id?c:S.people.find(p=>num(p.tel)===num(c.tel)),i=rnd(4);S.inv[i]={name:(e?e.name:c.name).trim().slice(0,60),tel:String(e&&e.tel||c.tel||'').slice(0,20),...(e?{p:e.id}:{}),at:Date.now()};
+  const k=Object.keys(S.inv);if(k.length>300)k.sort((a,b)=>S.inv[a].at-S.inv[b].at).slice(0,k.length-300).forEach(x=>delete S.inv[x]);save();return'.'+enc([i,primo(S.inv[i].name),...(extra?[extra]:[])])}
+const same=n=>S.people.find(p=>n.cid&&p.cid===n.cid)||(n.p&&P(n.p))||(num(n.tel)?S.people.find(p=>num(p.tel)===num(n.tel)):S.people.find(p=>nm(p.name)===nm(n.name)));
+/* senza numero si va solo per nome: si chiede sempre se è davvero lei */
+const forse=(n,p)=>p&&!n.p&&!num(n.tel)&&p.cid!==n.cid;
+/* il cliente può non aver scritto il numero o il cognome: quelli che ho già non si perdono */
+const fondi=(p,b)=>{const{p:_,...o}=b;return{...o,tel:o.tel||p.tel,name:nm(o.name)===nm(first(p))?p.name:o.name}};
 const stranger=(n,p)=>p&&p.cid&&n.cid&&p.cid!==n.cid;
 let BOX=null,radio=null,live=false,SENT={},busy=false,again=false,lt;
 const saveBox=()=>{keep(BK,JSON.stringify(BOX))};
@@ -221,14 +244,14 @@ function inbox(o){
   if(o.k==='out'){if(p&&/^\d{4}-\d\d-\d\d$/.test(o.d)&&HOURS.includes(o.h)&&has(p,o.d,o.h)&&t<ora(o.d,o.h))run(first(p)+' non viene '+nice(o.d)+' alle '+hm(o.h),()=>{S.log[K(o.d,o.h)+'|'+p.id]='out';note({k:'out',id:p.id,d:o.d,h:o.h,at:t})});return}
   if(o.k==='pay'){if(p&&due(p)&&(+o.at||t)>(p.pay||0))run(first(p)+' dice di averti pagato',()=>{p.pay=+o.at||t;note({k:'pay',id:p.id,at:t,eur:due(p).eur,fin:now()})});return}
   const n=clean(o);
-  if(p){if((p.at||0)>=n.at)return;if(p.plan===n.plan&&p.n===n.n)return run(first(p)+' ha aggiornato i suoi dati',()=>{Object.assign(p,n);S.reqs=S.reqs.filter(x=>x.cid!==p.cid);note({k:'av',id:p.id,at:t})})}
+  if(p){if((p.at||0)>=n.at)return;if(p.plan===n.plan&&p.n===n.n)return run(first(p)+' ha aggiornato i suoi dati',()=>{Object.assign(p,fondi(p,n));S.reqs=S.reqs.filter(x=>x.cid!==p.cid);note({k:'av',id:p.id,at:t})})}
   const me=x=>n.cid?x.cid===n.cid:num(n.tel)&&num(x.tel)===num(n.tel);if(S.reqs.some(x=>me(x)&&(x.at||0)>=n.at))return;
   run(n.name+' ha scelto: '+PLANS[n.plan].t,()=>{S.reqs=S.reqs.filter(x=>!me(x));S.reqs.unshift(n);S.reqs.length=Math.min(S.reqs.length,300)});
 }
 /* a ogni cliente mandiamo solo le sue cose, mai quelle degli altri */
 /* righe lasciate a metà ("IBAN:" senza numero) non arrivano al cliente */
 const come=()=>S.how.split('\n').filter(x=>!/:\s*$/.test(x)).join('\n');
-function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(),S.who,S.me,come()),np:p.payNo||0,name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p,365).slice(0,400).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
+function snap(p){const c=count(p),x=due(p);return{c:packCfg(listino(p),S.who,S.me,come()),np:p.payNo||0,name:p.name,tel:p.tel,group:p.group,avail:p.avail,gyms:p.gyms,active:p.active,plan:p.plan,n:p.n,left:c.left,end:c.end,next:next(p,365).slice(0,400).map(l=>[l.d,l.h,S.gyms[gymOf(p,l.d,l.h)],p.turns.includes(dow(l.d)+'-'+l.h)?1:0]),due:x?[x.eur,p.plan==='singola'?'':p.paidTo]:0}}
 function later(){clearTimeout(lt);lt=setTimeout(sync,1200)}
 async function sync(){
   if(!S||!BOX||!live)return;if(busy){again=true;return}busy=true;
@@ -239,25 +262,30 @@ async function sync(){
   busy=false;if(again){again=false;later()}
 }
 function clean(o){
-  const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',avail=[...new Set(o.avail)].filter(okC),gyms=[...new Set(o.gyms)].filter(g=>GA().includes(g)),name=String(o.name).trim().slice(0,60);
+  const plan=Object.hasOwn(PLANS,o.plan)?o.plan:'mensile',avail=[...new Set(o.avail)].filter(okC),gyms=[...new Set(o.gyms)].filter(g=>GA().includes(g)),iv=S.inv&&typeof o.inv==='string'&&Object.hasOwn(S.inv,o.inv)&&(!S.inv[o.inv].cid||S.inv[o.inv].cid===o.cid)?S.inv[o.inv]:null,name=iv?iv.name:String(o.name).trim().slice(0,60);
   if(!name||!avail.length||!gyms.length)throw 0;
-  return{name,tel:String(o.tel||'').slice(0,20),group:!!o.group,plan,n:plan==='singola'?1:Number.isInteger(o.n)&&o.n>=2&&o.n<=30?o.n:8,avail,gyms,seen:Math.max(0,Math.min(1e5,+o.seen||0)),at:Math.min(Date.now()+6e5,+o.at||0),offer:String(o.offer||'').slice(0,40),...(okId(o.cid)&&o.re&&okBox(o.re.t)&&okKey(o.re.k)?{cid:o.cid,re:{t:o.re.t,k:o.re.k}}:{})};
+  if(iv&&okId(o.cid))iv.cid=o.cid;
+  return{name,tel:iv?iv.tel:String(o.tel||'').slice(0,20),...(iv&&iv.p&&P(iv.p)?{p:iv.p}:{}),group:!!o.group,plan,n:plan==='singola'?1:Number.isInteger(o.n)&&o.n>=2&&o.n<=30?o.n:8,avail,gyms,seen:Math.max(0,Math.min(1e5,+o.seen||0)),at:Math.min(Date.now()+6e5,+o.at||0),offer:String(o.offer||'').slice(0,40),...(okId(o.cid)&&o.re&&okBox(o.re.t)&&okKey(o.re.k)?{cid:o.cid,re:{t:o.re.t,k:o.re.k}}:{})};
 }
-function form(){const y=$('sheet').scrollTop;open(`<h3>${draft.id?'Modifica':'Nuova persona'}</h3>`+formHTML(draft,listino(),false));$('sheet').scrollTop=y}
-const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone,ios=/iPhone|iPad/.test(navigator.userAgent);let prompt1=null;
-const installa=()=>inApp()||local()?'':prompt1?B('install','Installa sul telefono','k wide'):`<div class="card" style="margin:0 0 12px"><b>Prima mettila sul telefono</b><p class="mut">${ios?'Tocca il tasto Condividi in basso, poi “Aggiungi alla schermata Home”. Dopo aprila da lì, non da questa pagina.':'Tocca i tre puntini in alto, poi “Aggiungi a schermata Home” o “Installa app”.'}</p></div>`;
+function form(){const y=$('sheet').scrollTop;open(`<h3>${draft.id?'Modifica':'Nuova persona'}</h3>`+formHTML(draft,listino(P(draft.id)),false));$('sheet').scrollTop=y}
+INST.k='allena';INST.ridisegna=()=>{if(!S)boot()};
+const installa=()=>inApp()||INST.fatta||local()?'':prompt1?B('install','Installa sul telefono','k wide'):`<div class="card" style="margin:0 0 12px"><b>Prima mettila sul telefono</b><p class="mut">${ios?'Tocca il tasto Condividi in basso, poi “Aggiungi alla schermata Home”. Dopo aprila da lì, non da questa pagina.':'Tocca i tre puntini in alto, poi “Aggiungi a schermata Home” o “Installa app”.'}</p></div>`;
 /* chi allena entra la prima volta con un codice: l'app non è aperta a tutti. Chi ha già i suoi dati non se ne accorge */
 const OKK='tatanka-agenda-ok',OKH='ccb8be8c64519b2ca1e7c011b1f7e41e7e66a5645945a567b55ee5ec567ea97d',dentro=()=>leggi(OKK)===OKH;
+async function provaCodice(t){const v=t.toUpperCase().replace(/[^A-Z0-9]/g,''),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('tatanka-agenda:'+v)))].map(b=>b.toString(16).padStart(2,'0')).join('');if(h!==OKH)return false;keep(OKK,OKH);return true}
+/* link con il codice dentro: chi lo riceve entra senza scriverlo */
+async function daLink(){const m=location.hash.match(/^#entra-([\w-]{8,20})$/);if(m&&!dentro())try{await provaCodice(m[1])}catch{}}
 function porta(){$('app').innerHTML=`<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header><div class="setup"><label for="cod" style="margin-top:0">Scrivi il tuo codice</label><input id="cod" autocomplete="off" autocapitalize="characters" spellcheck="false"><p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('entra','Entra','r wide')}<div class="card" style="margin:22px 0 0"><b>Non hai il codice?</b><p class="mut">Guarda come funziona e scrivi AGENDA al Team TATANKA.</p><a class="btn wide" href="scopri/" style="display:block;text-align:center;text-decoration:none">Guarda l’app</a></div><p class="mut" style="margin-top:16px">Ti alleni con qualcuno che la usa? Apri il link che ti ha mandato.</p></div>`}
 function setup(){
   document.querySelector('nav').hidden=true;if(!dentro())return porta();
+  if(daInst())return void($('app').innerHTML='<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header>'+instHTML('Agenda'));
   $('app').innerHTML=`<header><small>Per chi allena</small><h1>TATANKA Agenda</h1></header><div class="setup">${B('film','Guarda il video: come si usa','k wide')}<div style="height:12px"></div>${installa()}<label for="s1" style="margin-top:0">Come ti chiami?</label><input id="s1" autocomplete="off"><label for="s2">Il tuo numero WhatsApp</label><input id="s2" type="tel" autocomplete="off"><label for="s3">In quale palestra alleni?</label><input id="s3" autocomplete="off" placeholder="Le altre le aggiungi dopo"><label for="s4">Quanto costa una lezione singola?</label><input id="s4" type="number" inputmode="numeric" min="1" max="1000" placeholder="Euro"><label for="how">Come ti pagano i clienti?</label>${payBox('')}<p id="err" role="alert" class="no" style="margin-top:12px"></p>${B('start','Inizia','r wide')}${B('demo','Prima provo con persone finte','wide')}<label class="btn wide" for="restore" style="text-align:center;cursor:pointer;margin:10px 0 0;padding:12px">Ho già una copia dei dati</label><input id="restore" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px;min-height:0"></div>`;
 }
 function boot(){
   try{SENT=JSON.parse(leggi(SK))||{}}catch{}
   try{S=JSON.parse(leggi(KEY)||(local()&&localStorage.getItem('tatanka-agenda-prova-4'))||'null')}catch{S=null}
+  if(!S){setup();if(dentro()&&!daInst()&&primaVolta('allenatore'))A.film(true);return}
   const primo=primaVolta('allenatore');
-  if(!S){setup();if(primo&&dentro())A.film(true);return}
   if(!dentro())keep(OKK,OKH);
   S.notes=S.notes||[];S.off=S.off||[];S.who=S.who||'Mario';S.how=S.how||'';S.posta=S.posta||[];
   S.reqs=S.reqs.filter(r=>r&&Array.isArray(r.avail)&&r.avail.every(okC)&&Array.isArray(r.gyms));for(const p of S.people)p.avail=p.avail.filter(okC);
@@ -337,21 +365,21 @@ noteWho(i){const n=S.notes[i];S.notes.splice(i,1);save();draw();A.who(n.d,n.h)},
 remind(id){const p=P(id),x=due(p);message('Ricorda il pagamento',`Ciao ${first(p)}! Ti ricordo il pagamento di ${eur(x.eur)} (${x.why.toLowerCase()}).${come()?'\n\nPuoi pagare così:\n'+come()+'\n\n':' '}Grazie!`,p.tel)},
 paid(id,i){const p=P(id),n=i===undefined?0:S.notes[i];close();act(first(p)+(n&&n.fin&&p.plan==='singola'?': pagamento ricevuto':' è a posto'),()=>A._pay(p,n&&n.fin))},
 /* fin: se conferma un «Ho pagato», valgono solo le lezioni fatte fino a quel momento */
-_pay(p,fin){S.notes=S.notes.filter(n=>!(n.id===p.id&&n.k==='pay'));const b=due0(p);p.deb=0;if(!b)return;if(p.plan==='singola'){p.pk=fin||now();if(!due0(p))p.price=list('singola',1)}else{p.paidTo=oltre(p,p.paidTo);p.rin=1}},
+_pay(p,fin){S.notes=S.notes.filter(n=>!(n.id===p.id&&n.k==='pay'));const b=due0(p);p.deb=0;if(!b)return;if(p.plan==='singola'){p.pk=fin||now();if(!due0(p))p.price=list('singola',1,!!p.sc,p)}else{p.paidTo=oltre(p,p.paidTo);p.rin=1;delete p.sc}},
 turns(id){const p=P(id),c=count(p);message('Manda i turni',`Ciao ${first(p)}! I tuoi allenamenti:\n${p.plan==='singola'?next(p,365).map(l=>'• '+nice(l.d)+' alle '+hm(l.h)+', '+S.gyms[gymOf(p,l.d,l.h)]).join('\n'):sortC(p.turns).map(c=>'• '+cell(c)+', '+S.gyms[p.tg[c]]).join('\n')}${p.plan==='singola'?'':`\n\n${c.left===1?'Ti resta 1 lezione':`Ti restano ${c.left} lezioni`} su ${p.n}, da usare entro il ${short(c.end)}.`}\n\n${p.cid?'Se non puoi venire, apri la tua app e tocca Non posso.':'Se non puoi venire scrivimi qui.'}`,p.tel)},
-async invite(){const u=await link();if(!u)return;message('Manda l’app','Ciao! Questa è la tua app per allenarti con me. Tocca qui, scegli pacchetto e orari:\n\n'+u);if(local())$('body').insertAdjacentHTML('beforeend',`<a class="btn k wide" target="_blank" href="${u}">Prova: aprila come cliente</a>`)},
-async entra(){const v=$('cod').value.toUpperCase().replace(/[^A-Z0-9]/g,''),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('tatanka-agenda:'+v)))].map(b=>b.toString(16).padStart(2,'0')).join('');if(h!==OKH)return $('err').textContent='Il codice non è giusto. Controllalo e riprova.';keep(OKK,OKH);setup();scrollTo(0,0);A.film(true)},
+async invite(){const c=await daRubrica();if(c===null)return;if(c&&!num(c.tel))return open(`<h3>${E(c.name)} non ha il numero</h3><p>Aggiungilo nella rubrica del telefono, poi riprova.</p>${B('close','Va bene','wide')}`);
+  let u=await link();if(!u)return;if(c)u+=invito(c);message(c?'Manda l’app a '+E(c.name):'Manda l’app','Ciao'+(c?' '+primo(c.name):'')+'! Questa è la tua app per allenarti con me. Tocca qui, scegli pacchetto e orari:\n\n'+u,c?c.tel:'');if(local())$('body').insertAdjacentHTML('beforeend',`<a class="btn k wide" target="_blank" href="${u}">Prova: aprila come cliente</a>`)},
+async entra(){if(!await provaCodice($('cod').value))return $('err').textContent='Il codice non è giusto. Controllalo e riprova.';boot();scrollTo(0,0)},
 start(){const v=i=>$(i).value.trim(),e=+v('s4');if(!v('s1'))return $('err').textContent='Scrivi il tuo nome.';if(num(v('s2')).length<8)return $('err').textContent='Scrivi il tuo numero WhatsApp.';if(!v('s3'))return $('err').textContent='Scrivi almeno una palestra.';if(!(e>=1&&e<=1000))return $('err').textContent='Scrivi il prezzo in euro.';
   if(!v('how'))return $('err').textContent='Scegli almeno un modo per pagarti.';const mz=v('how').split('\n').find(x=>/:\s*$/.test(x));if(mz)return $('err').textContent='Completa questa riga, oppure toglila: '+mz;
   S={who:v('s1'),me:v('s2'),how:v('how'),gyms:[v('s3')],off:[],single:Math.round(e),disc:{mensile:10,trimestrale:15,annuale:25},promo:{on:false,name:'Black Friday',pct:20,to:add(today(),7)},log:{},lg:{},notes:[],reqs:[],posta:[],n:20,people:[]};save();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch{}boot();A.guide()},
 demo(){const w=$('s1').value.trim(),t=$('s2').value.trim();S={who:w||'Mario',me:t};seed();boot()},
 payAdd(i){const e=$('how'),x=PAYS[i][1];if(e.value.includes(x.trim()))return e.focus();e.value=(e.value.trim()?e.value.trim()+'\n':'')+x;e.dispatchEvent(new Event('input',{bubbles:true}));e.focus()},
-install(){prompt1&&prompt1.prompt()},
 reqNo(i){const n=S.reqs[i];act('Richiesta tolta',()=>{S.reqs.splice(i,1);if(n.re)A._posta(n.re,{k:'no',ref:n.at})});if(n.cid){delete SENT[n.cid];keep(SK,JSON.stringify(SENT))}},
 reqNew(i){let id;act(S.reqs[i].name+' è tra le tue persone',()=>{id=A._new(S.reqs.splice(i,1)[0])});A.find(id)},
 reqOk(i){const o=same(S.reqs[i]);if(o){act(first(o)+' aggiornato',()=>{const n=S.reqs.splice(i,1)[0];A._upd(o,n)});return A.person(o.id)}let id;act(S.reqs[i].name+' è tra le tue persone',()=>{id=A._new(S.reqs.splice(i,1)[0])});A.find(id)},
-_upd(p,b){const ch=p.plan!==b.plan||p.n!==b.n;if(ch){arretrato(p);delete p.rin;freeze(p);if(p.plan==='singola'){p.start=p.paidTo=today();p.da=now()}if(b.plan==='singola'){p.pk=now();p.turns=[]}}Object.assign(p,b);if(ch)p.price=list(b.plan,b.n,true)},
-_new(b){const id=++S.n;S.people.push({id,...b,start:today(),since:now(),turns:[],tg:{},active:true,paidTo:today(),pk:now(),price:list(b.plan,b.n,true)});return id},
+_upd(p,b){const ch=p.plan!==b.plan||p.n!==b.n;if(ch){arretrato(p);delete p.rin;freeze(p);if(p.plan==='singola'){p.start=p.paidTo=today();p.da=now()}if(b.plan==='singola'){p.pk=now();p.turns=[]}}Object.assign(p,fondi(p,b));if(ch){p.price=list(b.plan,b.n,true,p);if(S.promo.per&&pro(p))p.sc=S.promo.to;else delete p.sc}},
+_new(b0){const id=++S.n,{p:_,...b}=b0;S.people.push({id,...b,start:today(),since:now(),turns:[],tg:{},active:true,paidTo:today(),pk:now(),price:list(b.plan,b.n,true)});return id},
 new(){draft=blankForm();form()},
 edit(id){const p=P(id);draft={...p,group:p.group?'1':'0',n:String(p.n),avail:[...p.avail],gyms:[...p.gyms]};form()},
 saveP(){
@@ -360,13 +388,16 @@ saveP(){
   f.id?A.person(id):A.find(id);
 },
 price(k,s){s=+s;const c=(v,a,b)=>Math.min(b,Math.max(a,v));if(k==='single')S.single=c(S.single+s,5,300);else S.disc[k]=c(S.disc[k]+s*5,0,60);save();draw()},
-offNew(){off=promoOn()?{...S.promo}:{name:PRESETS[0][0],pct:20,to:add(today(),7)};off.alt=!PRESETS.some(x=>x[0]===off.name);if(off.alt)off.mio=off.name;offSheet()},
+offNew(){off=promoOn()?{...S.promo}:{name:PRESETS[0][0],pct:20,to:add(today(),7)};off.alt=!PRESETS.some(x=>x[0]===off.name);if(off.alt)off.mio=off.name;off.una=!!off.per;offSheet()},
+offChi(v){if($('offPer'))off.per=+$('offPer').value||0;off.una=v==='1';offSheet()},
 offNm(i){off.name=PRESETS[i][0];off.alt=false;offSheet()},
 offAlt(){off.alt=true;offSheet();$('offName').focus()},
 offPct(v){off.pct=Math.min(70,Math.max(5,off.pct+ +v));offSheet()},
-offOk(){const e=t=>{$('err').textContent=t},d=$('offTo').value;if(off.alt){off.mio=$('offName').value.trim();if(!off.mio)return e('Scrivi il nome dell’offerta.');off.name=off.mio}if(!/^\d{4}-\d\d-\d\d$/.test(d))return e('Scegli l’ultimo giorno.');if(d<today())return e('Questo giorno è già passato. Scegline un altro.');off.to=d;close();act(off.name+': −'+off.pct+'% fino al '+short(d),()=>{S.promo={on:true,name:off.name,pct:off.pct,to:d}})},
-offNo(){act('Offerta tolta, tornano i prezzi normali',()=>{S.promo.on=false})},
-async sharePromo(){if(!promoOn())return draw();const u=await link(),r=S.promo;if(!u)return;message('Manda l’offerta',`${r.name.toUpperCase()} con ${S.who}\n\n${r.pct}% di sconto su lezioni e pacchetti.\n8 lezioni al mese: ${eur(list('mensile',8,true))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Tocca qui:\n${u}`,'','Mandala solo a chi ti ha detto che vuole ricevere offerte.')},
+offOk(){const e=t=>{$('err').textContent=t},d=$('offTo').value;if(off.alt){off.mio=$('offName').value.trim();if(!off.mio)return e('Scrivi il nome dell’offerta.');off.name=off.mio}if(!/^\d{4}-\d\d-\d\d$/.test(d))return e('Scegli l’ultimo giorno.');if(d<today())return e('Questo giorno è già passato. Scegline un altro.');if($('offPer'))off.per=+$('offPer').value||0;const per=off.una?off.per:0;if(off.una&&!P(per))return e('Scegli la persona.');off.to=d;close();act(off.name+(per?' per '+first(P(per)):'')+': −'+off.pct+'% fino al '+short(d),()=>{togliSc(P(S.promo.per));S.promo={on:true,name:off.name,pct:off.pct,to:d,...(per?{per}:{})};if(per)mettiSc(P(per))})},
+offNo(){act('Offerta tolta, tornano i prezzi normali',()=>{S.promo.on=false;togliSc(P(S.promo.per))})},
+async sharePromo(){if(!promoOn())return draw();let u=await link();const r=S.promo,p=r.per&&P(r.per);if(!u)return;
+  if(p){if(!p.cid)u+=invito(p,[r.name,r.pct,r.to]);return message('Manda l’offerta a '+E(p.name),`Ciao ${first(p)}! ${r.name}: ho uno sconto del ${r.pct}% solo per te.\n\n${paga(p).replace(/<s>(.*?)<\/s> <b>(.*?)<\/b>/,'$2 invece di $1')}.\n\nVale fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi vedere la tua app? Tocca qui:\n${u}`,p.tel,'Mandala solo se ti ha detto che vuole ricevere offerte.')}
+  message('Manda l’offerta',`${r.name.toUpperCase()} con ${S.who}\n\n${r.pct}% di sconto su lezioni e pacchetti.\n8 lezioni al mese: ${eur(list('mensile',8,true))} invece di ${eur(list('mensile',8))}.\n\nSolo fino al ${short(r.to)}.\n\nVuoi parlarne con me? Rispondi qui.\nVuoi fare subito? Tocca qui:\n${u}`,'','Mandala solo a chi ti ha detto che vuole ricevere offerte.')},
 ora(d){oraSheet(+d)},
 oraOn(d){if(!ORE()[d])oraSet(+d,[9,20])},
 oraOff(d){if(ORE()[d])oraSet(+d,0)},
@@ -377,14 +408,14 @@ oreOk(){act('Alleni da lunedì a sabato, dalle 7:00 alle 21:30',()=>{S.ore=ORE()
 oreVai(){tab='prezzi';draw();$('ore').scrollIntoView()},
 gymAdd(){S.gyms.push('Palestra '+(S.gyms.length+1));save();draw();const e=$('gym'+(S.gyms.length-1));e.focus();e.select()},
 gymDel(i){i=+i;const u=S.people.filter(p=>p.gyms.includes(i)||p.turns.some(c=>p.tg[c]===i));if(u.length)return open(`<h3>${E(S.gyms[i])} è ancora in uso</h3><p>Ci si allena: ${E(u.map(p=>p.name).join(', '))}. Prima cambia la loro palestra.</p>`);act(S.gyms[i]+' tolta',()=>S.off.push(i))},
-backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,box:BOX})],{type:'application/json'}));a.download='tatanka-agenda-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
+backup(){const nf='tatanka-agenda-'+today()+'.json';if(window.AgendaFile)return AgendaFile.salva(nf,JSON.stringify({...S,box:BOX}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,box:BOX})],{type:'application/json'}));a.download='tatanka-agenda-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)},
 empty(){if(!S.people.some(p=>p.id>20)&&!S.reqs.some(r=>r.cid)){undo=JSON.stringify(S);S=null;drop(KEY);setup();scrollTo(0,0);return toast('Adesso scrivi i tuoi dati')}
   act('Ora manda l’app alle tue persone',()=>{S.demo=false;S.promo.on=false;S.people=S.people.filter(p=>p.id>20);S.reqs=S.reqs.filter(r=>r.cid);const v=new Set(S.people.map(p=>p.id));S.notes=S.notes.filter(n=>v.has(n.id));for(const o of[S.log,S.lg])for(const k in o)if(!v.has(+k.split('|')[2]))delete o[k]})},
 reset(){undo=JSON.stringify(S);seed();draw();toast('Prova ricominciata')}
 };
 /* queste finestre guardano molte lezioni: l'indice si fa una volta sola */
 for(const k of['who','find','recover','person']){const f=A[k];A[k]=(...a)=>{const o=LX;LX=logs();try{return f(...a)}finally{LX=o}}}
-Object.assign(A,formOps(()=>draft,()=>form(),()=>S));
+Object.assign(A,formOps(()=>draft,()=>form(),()=>S),instOps);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');if(!doppio(e,f))A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
 /* il telefono resta acceso o si riapre dopo ore: la pagina segue l'ora vera. Non si tocca niente mentre si scrive o c'è una finestra aperta */
@@ -394,13 +425,12 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){listen();
 /* stessa app aperta in due finestre: vale sempre l'ultima cosa salvata */
 addEventListener('storage',e=>{if(!e.newValue)return;try{if(e.key===KEY){S=JSON.parse(e.newValue);undo=null;if(step<0)aggiorna()}else if(e.key===BK)BOX=JSON.parse(e.newValue)}catch{}});
 document.addEventListener('pieno',()=>{if(!$('sheet').open)open('<h3>Il telefono è pieno</h3><p>L’app non riesce a salvare. Salva subito una copia dei dati, poi libera spazio.</p>'+B('backup','Salva una copia dei dati','k wide'))});
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt1=e;if(!S&&!($('s1')||{}).value&&!($('cod')||{}).value)setup()});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('change',e=>{const g=e.target.dataset&&e.target.dataset.g;if(!g)return;const x=[...ORE()[g]];x[+e.target.id[1]]=+e.target.value;if(x.length===4){x[2]=Math.max(x[2],x[0]);x[3]=Math.min(x[3],x[1]);if(x[3]<=x[2])x.length=2}const f=e.target.id;oraSet(+g,x);$(f)&&$(f).focus()});
 document.addEventListener('change',async e=>{if(e.target.id!=='restore'||!e.target.files[0])return;try{const o=JSON.parse(await e.target.files[0].text());if(!Array.isArray(o.people)||!Array.isArray(o.gyms)||!o.log||!o.lg||!o.promo||!o.disc||!Array.isArray(o.reqs))throw 0;if(o.box&&o.box.priv){BOX=o.box;saveBox();if(radio){radio.stop();radio=null}}delete o.box;o.ore=okOre(o.ore);S=o;undo=null;save();boot();toast('Copia rimessa')}catch{open('<h3>Questa non è una copia di TATANKA Agenda</h3><p>I tuoi dati non sono cambiati.</p>')}});
 if(TTS)speechSynthesis.getVoices();
-document.addEventListener('input',e=>{const g=e.target.id;if(/^gym\d+$/.test(g)){const i=+g.slice(3);S.gyms[i]=e.target.value.trim()||'Palestra '+(i+1);save()}if(S&&['me','who','how'].includes(g)){S[g]=e.target.value.trim()||(g==='who'?'Il tuo allenatore':'');save()}if(e.target.id==='q'){q=e.target.value;$('plist').innerHTML=plist()}});
-recover().then(boot);
+document.addEventListener('input',e=>{const g=e.target.id;if(/^gym\d+$/.test(g)){const i=+g.slice(3);S.gyms[i]=e.target.value.trim()||'Palestra '+(i+1);save()}if(S&&['me','who','how'].includes(g)){S[g]=e.target.value.trim()||(g==='who'?'Il tuo allenatore':'');save()}if(e.target.id==='offTo'&&off&&off.una&&/^20\d\d-/.test(e.target.value))offSheet();if(e.target.id==='offPer'){off.per=+e.target.value;const p=P(off.per),g=p&&quando(p);if(g&&$('offTo').value<g)$('offTo').value=g;offSheet()}if(e.target.id==='q'){q=e.target.value;$('plist').innerHTML=plist()}});
+recover().then(daLink).then(boot);
 }
 </script>
 </body>

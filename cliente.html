@@ -12,6 +12,7 @@
 <link rel="icon" href="icon_192.png">
 <meta property="og:title" content="I miei allenamenti"><meta property="og:description" content="Scegli pacchetto e orari. Ci metti un minuto."><meta property="og:type" content="website"><meta property="og:image" content="https://tatankanutripro.github.io/tatanka-agenda/icon_512.png">
 <title>I miei allenamenti</title>
+<link rel="manifest" href="cliente.json"><script>/* iPhone: senza manifest l'icona conserva l'indirizzo intero, con il codice */if(/iPhone|iPad/.test(navigator.userAgent))document.querySelector('[rel=manifest]').remove()</script>
 <link rel="stylesheet" href="comune.css">
 </head>
 <body>
@@ -25,6 +26,7 @@
 /* App del cliente. Qui ci sono solo i dati di questa persona: quelli degli altri non arrivano mai su questo telefono. */
 const LAST='tatanka-cliente-ultimo',key=t=>'tatanka-cliente-'+t;
 let ME=null,draft=null,view='home',radio=null,tt;
+INST.k='cliente';INST.ridisegna=()=>{if(ME&&!ME.data)inizio();else if(ME){close();draw()}};
 const save=()=>{keep(key(ME.t),JSON.stringify(ME));keep(LAST,ME.t)};
 const load=t=>{try{return JSON.parse(leggi(key(t)))}catch{return null}};
 /* quello che arriva da un indirizzo può essere stato scritto da chiunque: passa solo ciò che ha la forma giusta */
@@ -36,7 +38,7 @@ const toast=t=>{$('toast').innerHTML=`<span>${E(t)}</span>`;$('toast').hidden=fa
 const who=()=>E(ME.c.w),write=(t,text,c='')=>`<a class="btn wide ${c}" target="_blank" rel="noopener" href="https://wa.me/${num(ME.c.m)}?text=${encodeURIComponent(text)}">${t}</a>`;
 const head=(a,b)=>`<header><small>${a}</small><div class="top"><h1>${b}</h1><button class="guida" data-a="how">Aiuto</button></div></header>`;
 const pack=(plan,n)=>PLANS[plan].t+(plan==='singola'?'':', '+n+' lezioni al mese');
-const STEPS=()=>['Scrivi nome e telefono. Scegli la palestra, se ti va bene il gruppo, quante lezioni vuoi al mese e il pacchetto. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.'+(ME.c.ore?' Vedi solo le ore in cui '+ME.c.w+' allena.':''),'Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. In alto resta sempre scritto il prossimo allenamento. Nel Calendario vedi tutto l’anno. Se non puoi venire, tocca Non posso.'];
+const STEPS=()=>[(ME.inv?'':'Scrivi il tuo nome. ')+'Scegli la palestra, se ti va bene il gruppo, quante lezioni vuoi al mese e il pacchetto. Il prezzo è già scritto.','Scegli un giorno e tocca a che ora puoi iniziare. Gli orari diventano verdi. Ripeti per gli altri giorni.'+(ME.c.ore?' Vedi solo le ore in cui '+ME.c.w+' allena.':''),'Tocca Invia a '+ME.c.w+'. Poi avvisalo su WhatsApp.','Quando '+ME.c.w+' conferma, qui trovi le tue lezioni. In alto resta sempre scritto il prossimo allenamento. Nel Calendario vedi tutto l’anno. Se non puoi venire, tocca Non posso.'];
 
 const IC={home:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',anno:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'};
 const isOut=(d,h)=>ME.outs.some(x=>x[0]===d&&x[1]===h),coming=()=>(ME.snap?ME.snap.next:[]).filter(l=>K(l[0],l[1])>=now()&&!isOut(l[0],l[1]));
@@ -51,10 +53,10 @@ function disegna(){
   bar();
   if(view==='anno'){const m={};for(const l of ME.snap.next)if(fut(l[0],l[1])||coming().includes(l))(m[l[0]]=m[l[0]]||[]).push(l);const n=coming().length;
     $('app').innerHTML=head('I prossimi dodici mesi','Calendario')+memo()+`<p style="padding:6px 20px 4px">${n?`<b>${n===1?'1 lezione prenotata':n+' lezioni prenotate'}</b>. I giorni verdi sono quelli in cui ti alleni. Toccane uno per vedere l’ora.`:'Nessuna lezione prenotata per ora.'}</p>`+yearHTML(d=>m[d]?{c:m[d].every(l=>isOut(l[0],l[1]))?'no':'',t:hm(m[d][0][1]),l:'lezione alle '+m[d].map(l=>hm(l[1])).join(' e ')}:null,'giorno');return}
-  if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
+  if(view==='form'){const y=scrollY;$('app').innerHTML=head(ME.data?'Cambia quello che vuoi':ME.nome?'Ciao '+E(ME.nome)+', ci metti un minuto':'Ci metti un minuto','Allenati con '+who())+`<div class="fm" style="padding:4px 20px 24px">${formHTML(draft,ME.c,true)}${draft.inv&&!ME.data?B('nonio','Non sei '+E(ME.nome)+'? Tocca qui','wide'):''}${ME.data?B('home','Torna indietro','wide'):''}</div>`;return scrollTo(0,y)}
   const s=ME.snap,hi=head('Ti alleni con '+who(),'Ciao '+E(ME.data.name.split(' ')[0]));
   const ask=ME.ask?`<div class="card"><b>${ME.unsent?'Non ancora inviato':ME.no?'Richiesta non accettata':'Aspetti la conferma di '+who()}</b><p>${pack(ME.ask.plan,ME.ask.n)}</p>${ME.unsent?B('retry','Riprova a inviare','r wide'):ME.no?'<p class="mut">Scrivigli per trovare un’altra soluzione.</p>':write('Avvisa '+who()+' su WhatsApp',`Ciao ${ME.c.w}, sono ${ME.data.name}! Ti ho mandato la mia scelta dall’app: ${pack(ME.ask.plan,ME.ask.n)}.`,'v')+'<p class="mut" style="margin-top:10px">Così gli suona il telefono. Il messaggio è già scritto.</p>'}</div>`:'';
-  const foot=(ME.c.ore?`<h2>Quando allena ${who()}</h2><div class="card orari">${oreHTML(ME.c.ore)}</div>`:'')+`<div style="padding:16px">${B('film','Guarda il video: come si usa','wide')}${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'':B('home1','Mettila sulla schermata Home','k wide')}${B('dati','Come usiamo i tuoi dati','wide')}</div>`;
+  const foot=(ME.c.ore?`<h2>Quando allena ${who()}</h2><div class="card orari">${oreHTML(ME.c.ore)}</div>`:'')+`<div style="padding:16px">${B('film','Guarda il video: come si usa','wide')}${write('Scrivi a '+who(),`Ciao ${ME.c.w}, sono ${ME.data.name}. `)}${B('edit','Cambia orari o pacchetto','wide')}${inApp()||INST.fatta?'':B('home1','Installa l’app sul telefono','k wide')}${B('dati','Come usiamo i tuoi dati','wide')}</div>`;
   if(!s){$('app').innerHTML=hi+'<div style="height:16px"></div>'+(ME.via&&!ME.ask?`<div class="card"><b>Non sei più nell’agenda di ${who()}</b><p>I tuoi dati lì sono stati eliminati. Vuoi tornare? Tocca Cambia orari o pacchetto.</p></div>`:'')+ask+foot;return}
   const outs=ME.outs.filter(x=>K(...x)>=now()),nx=s.next.filter(l=>fut(l[0],l[1])),paid=ME.paid&&Date.now()-ME.paid<864e5;
   $('app').innerHTML=hi+(memo()||'<div style="height:16px"></div>')+ask+
@@ -63,7 +65,7 @@ function disegna(){
   (s.active&&s.plan!=='singola'?`<h2>Il tuo pacchetto</h2><div class="card"><b>${s.left===1?'Ti resta 1 lezione':`Ti restano ${s.left} lezioni`} su ${s.n}</b><p class="mut">${PLANS[s.plan].t}. Da usare entro il ${short(s.end)}. Se ne salti una, la recuperi entro quella data.</p></div>`:'')+
   foot;
 }
-const base=()=>({...ME.data,cid:ME.cid,re:{t:ME.box.t,k:ME.box.pub},seen:cost(ME.c,ME.data.plan,ME.data.n,true),offer:cfgOn(ME.c)?ME.c.promo.name:'',at:ME.at});
+const base=()=>({...ME.data,...(ME.inv?{inv:ME.inv}:{}),cid:ME.cid,re:{t:ME.box.t,k:ME.box.pub},seen:cost(ME.c,ME.data.plan,ME.data.n,true),offer:cfgOn(ME.c)?ME.c.promo.name:'',at:ME.at});
 /* le cose da spedire restano in coda finché un postino non le prende: niente si perde se manca la rete */
 let sending=false,corsa=null;
 const flush=()=>corsa||(corsa=spedisci().finally(()=>corsa=null));
@@ -107,7 +109,8 @@ dati(){open(`<h3>I tuoi dati, in breve</h3>${[['Chi li usa',who()+', il tuo alle
 canc(){open(`<h3>Cancellare i tuoi dati?</h3><p>Spariscono solo da questo telefono. Le lezioni già fissate restano nell’agenda di ${who()}.</p><p style="margin-top:8px">Vuoi che li cancelli anche ${who()}? Prima scrivigli.</p>${write('Scrivi a '+who(),`Ciao ${ME.c.w}${ME.data?', sono '+ME.data.name:''}. Puoi eliminare i miei dati dalla tua agenda? Grazie.`,'v')}${B('cancOk','Cancella da questo telefono','r wide')}${B('close','No, torna indietro','wide')}`)},
 async cancOk(){const t=ME.t;if(radio){radio.stop();radio=null}ME=null;const k=[key(t),LAST];for(let i=0;i<localStorage.length;i++){const x=localStorage.key(i);if(x.startsWith('tatanka-cliente-link-')&&localStorage.getItem(x)===t)k.push(x)}await Promise.all(k.map(drop));close();history.replaceState(null,'',location.pathname);document.querySelector('nav').hidden=true;$('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Dati cancellati</h1></header><div class="card" style="margin-top:16px"><p>Su questo telefono non c’è più niente. Se vuoi tornare, riapri il link del tuo allenatore.</p></div>'},
 voice(){say(STEPS().join(' Poi: '))},
-edit(){const d=ME.data;draft={...d,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
+edit(){const d=ME.data;draft={...d,inv:ME.inv?1:0,group:d.group?'1':'0',n:String(d.n),avail:[...d.avail],gyms:[...d.gyms]};view='form';draw();scrollTo(0,0)},
+nonio(){A._read();ME.inv=ME.nome=ME.pp=null;ME.altro=1;ME.c.promo={on:false,name:'',pct:0,to:'0'};save();draft={...draft,name:'',inv:0};draw();scrollTo(0,0);$('fn').focus()},
 async saveP(){
   A._read();const d=readForm(draft,true,ME.c.ore);if(!d)return;
   const s=ME.snap,same=s&&s.plan===d.plan&&(d.plan==='singola'||s.n===d.n);
@@ -123,16 +126,17 @@ async outOk(d,h){h=+h;ME.outs.push([d,h]);ME.queue.push({k:'out',cid:ME.cid,d,h,
 copy(){navigator.clipboard.writeText(ME.c.h).then(()=>toast('Copiato'),()=>toast('Tieni premuto sul testo per copiarlo'))},
 async pay(){ME.paid=Date.now();ME.payNo=0;ME.queue.push({k:'pay',cid:ME.cid,at:ME.paid});save();draw();toast(await flush()===false?'Partirà appena torna la rete':'Fatto: '+ME.c.w+' deve confermare')},
 /* L'icona sulla schermata Home su iPhone ha una memoria sua: per questo, solo mentre la finestra è aperta, l'indirizzo contiene anche la chiave di questa persona. */
-home1(){const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo,ore:ME.c.ore},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
-  open(`<h3>Mettila sulla schermata Home</h3>${(/iPhone|iPad/.test(navigator.userAgent)?['Tocca il tasto Condividi, il quadrato con la freccia.','Scegli “Aggiungi alla schermata Home”.','Da adesso aprila da lì.']:['Tocca i tre puntini in alto a destra.','Scegli “Aggiungi a schermata Home”.','Da adesso aprila da lì.']).map((x,i)=>`<div class="how"><i>${i+1}</i><p>${x}</p></div>`).join('')}<p class="mut" style="margin-top:8px">Fallo adesso, con questa finestra aperta. Non mandare questa pagina ad altri: è solo tua.</p>`);
+home1(){if(!ios&&prompt1)return A.install();const h=location.hash;history.replaceState(null,'','#m='+enc({...packCfg({gl:ME.c.gl,single:ME.c.single,disc:ME.c.disc,promo:ME.c.promo,ore:ME.c.ore},ME.c.w,ME.c.m,''),t:ME.t,k:ME.k})+'&i='+enc({cid:ME.cid,box:ME.box,data:ME.data,ask:ME.ask,at:ME.at}));
+  open(`<h3>Installa l’app sul telefono</h3>${passi(PASSI())}<p class="mut" style="margin-top:8px">Fallo adesso, con questa finestra aperta. Non mandare questa pagina ad altri: è solo tua.</p>`);
   $('sheet').addEventListener('close',()=>history.replaceState(null,'',h||location.pathname),{once:true})}
 };
-Object.assign(A,formOps(()=>draft,draw,()=>ME.c));
+Object.assign(A,formOps(()=>draft,draw,()=>ME.c),instOps);
 function tuneIn(){if(!sub)return;if(radio)radio.go();else radio=tune(ME.box.t,got,v=>{if(v&&ME.queue.length)flush()})}
 async function boot(){
   if(radio){radio.stop();radio=null}
+  const iv=location.hash.slice(1).split('.')[1];
   try{
-    const cd=location.hash.slice(1),lk='tatanka-cliente-link-'+cd;let o=null,known=null;
+    const cd=location.hash.slice(1).split('.')[0],lk='tatanka-cliente-link-'+cd;let o=null,known=null;
     if(CODE.test(cd)){try{known=load(leggi(lk))}catch{}
       if(!known||!known.data){$('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Un attimo…</h1></header>';
         try{o=await getCard(cd);keep(lk,o.t)}catch{if(!known)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Non si apre</h1></header><div class="card" style="margin-top:16px"><p>Controlla internet e riprova. Se continua, avvisa il tuo allenatore.</p>'+B('again','Riprova','r wide')+'</div>')}}}
@@ -146,10 +150,16 @@ async function boot(){
   }catch{ME=null}
   if(!ME)return void($('app').innerHTML='<header><small>TATANKA Agenda</small><h1>Ti serve il tuo link</h1></header><div class="card" style="margin-top:16px"><p>Apri il link che ti ha mandato il tuo allenatore. Se non funziona, chiedigli di mandartelo di nuovo.</p></div>');
   ME.data=okData(ME.data);ME.ask=okPlan(ME.ask);
+  if(iv&&!ME.data&&!ME.altro)try{const[i,n,p]=dec(iv);if(/^[0-9a-f]{8}$/.test(i)&&typeof n==='string'&&n.trim()){ME.inv=i;ME.nome=n.trim().slice(0,30);if(Array.isArray(p)&&/^\d{4}-\d\d-\d\d$/.test(p[2]))ME.pp=[String(p[0]).slice(0,40),money(p[1]),p[2]];save()}}catch{}
+  if(ME.pp&&!ME.snap)ME.c.promo={on:true,name:ME.pp[0],pct:Math.min(70,ME.pp[1]),to:ME.pp[2]};
   lib().catch(()=>{});
-  if(ME.data){view='home';draw();tuneIn();if(ME.queue.length)flush()}else{draft=blankForm();view='form';draw()}
+  if(ME.data){view='home';draw();tuneIn();if(ME.queue.length)flush()}else return inizio();
   if(primaVolta('cliente'))A.film(true);
 }
+/* prima volta: si installa, poi si compila */
+function inizio(){
+  if(daInst()){document.querySelector('nav').hidden=true;return void($('app').innerHTML=head(ME.nome?'Ciao '+E(ME.nome):'La tua app per allenarti','Allenati con '+who()).replace(/<button.*?<\/button>/,'')+instHTML('Allenamenti'))}
+  if(!draft||view!=='form'){draft={...blankForm(),...(ME.inv?{name:ME.nome,inv:1}:{})};view='form'}draw();if(primaVolta('cliente'))A.film(true)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[f,...a]=b.dataset.a.split(':');if(!doppio(e,f))A[f](...a)}else if(e.target===$('sheet'))close()});
 $('sheet').addEventListener('close',hush);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ME&&ME.data){if(view!=='form')draw();tuneIn()}});

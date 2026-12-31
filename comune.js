@@ -72,7 +72,7 @@ const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||
 const blankForm=()=>({name:'',tel:'',group:'0',plan:'mensile',n:'8',avail:[],gyms:[]});
 /* giorno aperto nel modulo: se quel giorno non si allena, il primo utile */
 const dayF=(f,c)=>{const g=giorni(c.ore);return g.includes(+f.day)?+f.day:g[0]??1};
-const formHTML=(f,c,me)=>{const fd=dayF(f,c),gg=giorni(c.ore),av=f.avail.filter(x=>apreC(c.ore,x)),via=f.avail.length-av.length;const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" aria-pressed="${f[k]===v}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="off" value="${E(f.name)}"><label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">
+const formHTML=(f,c,me)=>{const fd=dayF(f,c),gg=giorni(c.ore),av=f.avail.filter(x=>apreC(c.ore,x)),via=f.avail.length-av.length;const seg=(k,o)=>`<div class="seg">${o.map(([v,t])=>`<button class="${f[k]===v?'on':''}" aria-pressed="${f[k]===v}" data-a="set:${k}:${v}">${t}</button>`).join('')}</div>`;return`${me&&f.inv?'':`<label for="fn">${me?'Come ti chiami?':'Nome'}</label><input id="fn" autocomplete="${me?'name':'off'}" value="${E(f.name)}">`}${me?'':`<label for="ft">Telefono</label><input id="ft" type="tel" autocomplete="off" value="${E(f.tel)}">`}
   <label>In quale palestra?</label><p class="mut" style="margin-bottom:8px">Anche più di una</p><div class="seg">${c.gl.map(([i,g])=>`<button class="${f.gyms.includes(i)?'on':''}" aria-pressed="${f.gyms.includes(i)}" data-a="gym:${i}">${E(g)}</button>`).join('')}</div>
   <label>${me?'Come ti vuoi allenare?':'Come si allena?'}</label>${seg('group',[['0','Da solo'],['1','Va bene anche in gruppo']])}
   <label>Quante lezioni al mese?</label><div class="card row" style="justify-content:center"><div class="step"><button data-a="less:-1" aria-label="Una in meno">−</button><b style="font-size:26px">${f.n==='1'?8:+f.n}</b><button data-a="less:1" aria-label="Una in più">+</button></div></div>
@@ -91,7 +91,7 @@ function readForm(f,me,o){
   /* il cliente manda solo ore in cui si allena davvero */
   const avail=me?f.avail.filter(c=>apreC(o,c)):f.avail;
   const bad=t=>{$('err').textContent=t;return null},name=f.name.trim();
-  if(!name)return bad('Scrivi il nome.');if(me&&num(f.tel).length<8)return bad('Scrivi il tuo numero di telefono.');if(!f.gyms.length)return bad('Scegli almeno una palestra.');if(!avail.length)return bad('Scegli almeno un orario.');
+  if(!name)return bad('Scrivi il nome.');if(!f.gyms.length)return bad('Scegli almeno una palestra.');if(!avail.length)return bad('Scegli almeno un orario.');
   return{name,tel:f.tel.trim(),group:f.group==='1',plan:f.plan,n:f.plan==='singola'?1:+f.n,avail,gyms:f.gyms};
 }
 
@@ -164,3 +164,24 @@ async function getCard(code){
     if((old?b64(unhex(e.pubkey.slice(0,24))):await sign10(e.pubkey,o.salt))===code.slice(old?22:0))return o}catch{}
   throw 0;
 }
+/* ---- installazione: la stessa pagina per chi allena e per chi si allena ---- */
+const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone||/AgendaApp/.test(navigator.userAgent),ios=/iPhone|iPad/.test(navigator.userAgent);
+let prompt1=null,instMsg='';
+const INST={get salta(){return leggi('tatanka-inst-salta-'+INST.k)==='1'},get fatta(){return leggi('tatanka-inst-fatta-'+INST.k)==='1'},k:'',ridisegna(){}};
+/* si propone solo a chi non l'ha ancora messa sul telefono e non ha detto di no */
+const daInst=()=>!inApp()&&!INST.salta&&(!local()||!!window.PROVA);
+const passi=l=>l.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${x}</p></div>`).join('');
+const PASSI=()=>ios?['Tocca <b>Condividi</b>, il quadrato con la freccia in su. Se non lo vedi, tocca prima i tre puntini.','Scorri e tocca <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.','Chiudi questa pagina e apri l’app dalla sua <b>icona</b>.']:['Tocca i <b>tre puntini</b> in alto a destra.','Tocca <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.','Chiudi questa pagina e apri l’app dalla sua <b>icona</b>.'];
+function instHTML(nome){
+  const icona='<img src="icon_192.png" alt="" width="104" height="104" style="display:block;margin:22px auto 14px;border-radius:24px">';
+  if(INST.fatta)return`<div class="setup" style="text-align:center">${icona}<h2 style="padding:0;margin:0 0 6px">L’app è sul telefono</h2><p>Chiudi questa pagina e tocca l’icona <b>${nome}</b>.</p><div style="height:14px"></div>${B('instNo','Continua qui','wide')}</div>`;
+  return`<div class="setup"><div style="text-align:center">${icona}<h2 style="padding:0;margin:0 0 6px">Mettila sul telefono</h2><p>Così la apri dalla sua icona, come le altre app. Ci metti pochi secondi.</p></div><div style="height:16px"></div>${ios?passi(PASSI()):B('install','Installa l’app','v wide')+(instMsg?`<p class="mut" role="status" style="margin:14px 0 6px">${instMsg}</p>`+passi(PASSI()):'')}<div style="height:8px"></div>${B('instNo','Continua senza installare','wide')}</div>`}
+const instOps={
+  async install(){
+    for(let i=0;i<8&&!prompt1;i++)await new Promise(r=>setTimeout(r,250));
+    if(!prompt1){instMsg='Il telefono non l’ha proposta da solo. Fai così:';return INST.ridisegna()}
+    const p=prompt1;prompt1=null;try{p.prompt();const r=await p.userChoice;if(r&&r.outcome==='accepted')keep('tatanka-inst-fatta-'+INST.k,'1')}catch{instMsg='Non è partita. Fai così:'}
+    INST.ridisegna()},
+  instNo(){keep('tatanka-inst-salta-'+INST.k,'1');INST.ridisegna()}};
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt1=e});
+addEventListener('appinstalled',()=>{keep('tatanka-inst-fatta-'+INST.k,'1');if(daInst())INST.ridisegna()});
