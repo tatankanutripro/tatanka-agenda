@@ -170,18 +170,24 @@ let prompt1=null,instMsg='';
 const INST={get salta(){return leggi('tatanka-inst-salta-'+INST.k)==='1'},get fatta(){return leggi('tatanka-inst-fatta-'+INST.k)==='1'},k:'',ridisegna(){}};
 /* si propone solo a chi non l'ha ancora messa sul telefono e non ha detto di no */
 const daInst=()=>!inApp()&&!INST.salta&&(!local()||!!window.PROVA);
+/* il tasto Installa resta sempre, finché si usa dal browser: chi l'ha tolta deve poterla rimettere */
+const puoInst=()=>!inApp()&&(!local()||!!window.PROVA);
 const passi=l=>l.map((x,i)=>`<div class="how"><i>${i+1}</i><p>${x}</p></div>`).join('');
 const PASSI=()=>ios?['Tocca <b>Condividi</b>, il quadrato con la freccia in su. Se non lo vedi, tocca prima i tre puntini.','Scorri e tocca <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.','Chiudi questa pagina e apri l’app dalla sua <b>icona</b>.']:['Tocca i <b>tre puntini</b> in alto a destra.','Tocca <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.','Chiudi questa pagina e apri l’app dalla sua <b>icona</b>.'];
+const TOGLI=n=>ios?['Vai alla schermata Home e tieni premuta l’icona <b>'+n+'</b>.','Tocca <b>Rimuovi app</b>, poi <b>Elimina</b>.']:['Vai tra le tue app e tieni premuta l’icona <b>'+n+'</b>.','Tocca <b>Disinstalla</b>. Se non c’è, tocca <b>Info app</b> e poi <b>Disinstalla</b>.'];
 function instHTML(nome){
   const icona='<img src="icon_192.png" alt="" width="104" height="104" style="display:block;margin:22px auto 14px;border-radius:24px">';
-  if(INST.fatta)return`<div class="setup" style="text-align:center">${icona}<h2 style="padding:0;margin:0 0 6px">L’app è sul telefono</h2><p>Chiudi questa pagina e tocca l’icona <b>${nome}</b>.</p><div style="height:14px"></div>${B('instNo','Continua qui','wide')}</div>`;
+  if(INST.fatta)return`<div class="setup" style="text-align:center">${icona}<h2 style="padding:0;margin:0 0 6px">L’app è sul telefono</h2><p>Chiudi questa pagina e tocca l’icona <b>${nome}</b>.</p><div style="height:14px"></div>${B('instDi','L’ho tolta: installala di nuovo','k wide')}${B('instNo','Continua qui','wide')}</div>`;
   return`<div class="setup"><div style="text-align:center">${icona}<h2 style="padding:0;margin:0 0 6px">Mettila sul telefono</h2><p>Così la apri dalla sua icona, come le altre app. Ci metti pochi secondi.</p></div><div style="height:16px"></div>${ios?passi(PASSI()):B('install','Installa l’app','v wide')+(instMsg?`<p class="mut" role="status" style="margin:14px 0 6px">${instMsg}</p>`+passi(PASSI()):'')}<div style="height:8px"></div>${B('instNo','Continua senza installare','wide')}</div>`}
 const instOps={
   async install(){
     for(let i=0;i<8&&!prompt1;i++)await new Promise(r=>setTimeout(r,250));
+    if(!prompt1&&INST.spiega&&INST.spiega())return;
     if(!prompt1){instMsg='Il telefono non l’ha proposta da solo. Fai così:';return INST.ridisegna()}
     const p=prompt1;prompt1=null;try{p.prompt();const r=await p.userChoice;if(r&&r.outcome==='accepted')keep('tatanka-inst-fatta-'+INST.k,'1')}catch{instMsg='Non è partita. Fai così:'}
     INST.ridisegna()},
+  instDi(){drop('tatanka-inst-fatta-'+INST.k);drop('tatanka-inst-salta-'+INST.k);INST.ridisegna()},
   instNo(){keep('tatanka-inst-salta-'+INST.k,'1');INST.ridisegna()}};
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt1=e});
+/* se il telefono propone di installarla, vuol dire che non c'è (o che è stata tolta) */
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt1=e;if(INST.fatta){drop('tatanka-inst-fatta-'+INST.k);INST.ridisegna()}});
 addEventListener('appinstalled',()=>{keep('tatanka-inst-fatta-'+INST.k,'1');if(daInst())INST.ridisegna()});
