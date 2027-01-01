@@ -41,7 +41,7 @@ const scrive=()=>/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagNa
 const TTS='speechSynthesis'in window;
 const hush=()=>{if(TTS)speechSynthesis.cancel();const v=document.getElementById('film');if(v)v.pause()};
 /* video guida: si apre da solo la prima volta, poi resta sempre nel tasto in alto */
-const filmHTML=(k,primo)=>`<h3>${primo?'Prima guarda come si usa':'Come si usa'}</h3><p class="mut">Dura meno di due minuti. Alza il volume. La voce è creata al computer.</p><video id="film" src="video-${k}.mp4" poster="video-${k}.jpg" controls playsinline preload="none"></video><p id="filmno" class="no" hidden>Il video non parte. Controlla internet e riprova.</p><div id="filmgo">${B('play','Fai partire il video','r wide')}</div><div id="filmend">${B('close',primo?'Lo guardo dopo':'Chiudi','wide')}</div>${primo?'<p class="mut" style="margin-top:8px">Lo ritrovi quando vuoi: tasto '+(k==='cliente'?'Aiuto':'Guida')+', in alto a destra.</p>':''}`;
+const filmHTML=(k,primo)=>`<h3>${primo?'Prima guarda come si usa':'Come si usa'}</h3><p class="mut">Dura meno di due minuti. Alza il volume. La voce è creata al computer.</p><video id="film" src="video-${k}${NEUTRO?"-neutro":""}.mp4" poster="video-${k}${NEUTRO?"-neutro":""}.jpg" controls playsinline preload="none"></video><p id="filmno" class="no" hidden>Il video non parte. Controlla internet e riprova.</p><div id="filmgo">${B('play','Fai partire il video','r wide')}</div><div id="filmend">${B('close',primo?'Lo guardo dopo':'Chiudi','wide')}</div>${primo?'<p class="mut" style="margin-top:8px">Lo ritrovi quando vuoi: tasto '+(k==='cliente'?'Aiuto':'Guida')+', in alto a destra.</p>':''}`;
 document.addEventListener('error',e=>{if(e.target.id==='film')document.getElementById('filmno').hidden=false},true);
 document.addEventListener('ended',e=>{if(e.target.id==='film'){const b=document.querySelector('#filmend .btn');b.textContent='Ho capito, inizio';b.classList.add('v')}},true);
 document.addEventListener('play',e=>{if(e.target.id==='film')document.getElementById('filmgo').hidden=true},true);
@@ -61,12 +61,21 @@ const oreT=x=>x?`dalle ${hm(x[0])} alle ${hm(x[1])}${x.length===4?`, pausa ${hm(
 const oreHTML=o=>{const r=[];WK.forEach((d,i)=>{const t=oreT(o[d]),l=r[r.length-1];if(l&&l.t===t){l.b=d;l.n++}else r.push({a:d,b:d,n:1,t,on:o[d]})});return r.filter(x=>x.on).map(x=>`<p><b>${G[x.a]}${x.n>1?(x.n===2?' e ':' - ')+G[x.b].toLowerCase():''}</b><br>${x.t}</p>`).join('')};
 
 /* prezzi: c è il listino dell'allenatore */
+/* la marca: nome, colore (uno di questi, tutti leggibili con il bianco) e logo. Verde e rosso di significato non cambiano mai */
+const COLORI=[['Rosso','#d32f2f','#111111'],['Blu','#1259c3','#0b1f3f'],['Petrolio','#0b7285','#062b33'],['Viola','#6a35b5','#21103d'],['Rosa','#c2185b','#3a0a1e'],['Arancio','#b8500a','#2d1505'],['Oro','#8a6100','#2a1f05'],['Nero','#33333b','#111111']];
+const okMarca=b=>{if(!b||typeof b!=='object')return null;const n=String(b.n||'').trim().slice(0,30),c=Number.isInteger(b.c)&&COLORI[b.c]?b.c:0,l=typeof b.l==='string'&&b.l.length<12e3&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(b.l)?b.l:'';return n||c||l?{n,c,l}:null};
+/* chi ha messo la sua marca vede le guide senza il bufalo; con TATANKA restano quelle col bufalo */
+let NEUTRO=false;
+function vesti(b){b=okMarca(b);NEUTRO=!!b&&(!!b.l||!!b.n&&!/tatanka/i.test(b.n));const[,a,t]=COLORI[b?b.c:0],s=document.documentElement.style;s.setProperty('--marca',a);s.setProperty('--testa',t);b&&b.l?s.setProperty('--logo','url('+b.l+')'):s.removeProperty('--logo');const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t}
+/* il logo viaggia dentro i messaggi cifrati: si fa piccolo, senza tagliarlo */
+async function fai_logo(f){const u=URL.createObjectURL(f);try{const i=await new Promise((ok,no)=>{const x=new Image();x.onload=()=>ok(x);x.onerror=no;x.src=u}),w=i.naturalWidth||300,h=i.naturalHeight||300;
+  for(const[lato,tipo,q]of[[144,'image/png'],[112,'image/png'],[144,'image/webp',.85],[144,'image/jpeg',.85],[112,'image/jpeg',.8],[96,'image/jpeg',.6],[72,'image/jpeg',.5]]){const c=document.createElement('canvas');c.width=c.height=lato;const g=c.getContext('2d'),k=Math.min(lato/w,lato/h);if(tipo==='image/jpeg'){g.fillStyle='#fff';g.fillRect(0,0,lato,lato)}g.imageSmoothingQuality='high';g.drawImage(i,(lato-w*k)/2,(lato-h*k)/2,w*k,h*k);const d=c.toDataURL(tipo,q);if(d.startsWith('data:'+tipo)&&d.length<9e3)return d}return''}catch{return''}finally{URL.revokeObjectURL(u)}}
 const cfgOn=c=>c.promo.on&&c.promo.to>=today();
 const cost=(c,plan,n,promo)=>Math.round(c.single*(PLANS[plan].m?n*PLANS[plan].m:1)*(1-(c.disc[plan]||0)/100)*(promo&&cfgOn(c)?1-c.promo.pct/100:1));
 const money=v=>Math.max(0,Math.min(1000,+v||0));
 /* listino compatto che viaggia nel link */
-const packCfg=(c,w,tel,pay)=>({w,m:tel,h:pay,g:c.gl,s:c.single,d:[c.disc.mensile,c.disc.trimestrale,c.disc.annuale],p:cfgOn(c)?[c.promo.name,c.promo.pct,c.promo.to]:0,...(c.ore?{o:c.ore}:{})});
-const openCfg=o=>({w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||'').slice(0,20),h:String(o.h||'').slice(0,200),gl:o.g.filter(x=>Number.isInteger(x[0])&&x[0]>=0&&x[0]<500).map(([i,g])=>[i,String(g).slice(0,60)]),ore:okOre(o.o),single:money(o.s),disc:{mensile:money(o.d[0]),trimestrale:money(o.d[1]),annuale:money(o.d[2])},promo:o.p&&/^\d{4}-\d\d-\d\d$/.test(o.p[2])?{on:true,name:String(o.p[0]).slice(0,40),pct:money(o.p[1]),to:o.p[2]}:{on:false,name:'',pct:0,to:'0'}});
+const packCfg=(c,w,tel,pay)=>({w,m:tel,h:pay,g:c.gl,s:c.single,d:[c.disc.mensile,c.disc.trimestrale,c.disc.annuale],p:cfgOn(c)?[c.promo.name,c.promo.pct,c.promo.to]:0,...(c.brand?{b:[c.brand.n,c.brand.c,c.brand.l]}:{}),...(c.ore?{o:c.ore}:{})});
+const openCfg=o=>({brand:Array.isArray(o.b)?okMarca({n:o.b[0],c:o.b[1],l:o.b[2]}):null,w:String(o.w||'Il tuo allenatore').slice(0,40),m:String(o.m||'').slice(0,20),h:String(o.h||'').slice(0,200),gl:o.g.filter(x=>Number.isInteger(x[0])&&x[0]>=0&&x[0]<500).map(([i,g])=>[i,String(g).slice(0,60)]),ore:okOre(o.o),single:money(o.s),disc:{mensile:money(o.d[0]),trimestrale:money(o.d[1]),annuale:money(o.d[2])},promo:o.p&&/^\d{4}-\d\d-\d\d$/.test(o.p[2])?{on:true,name:String(o.p[0]).slice(0,40),pct:money(o.p[1]),to:o.p[2]}:{on:false,name:'',pct:0,to:'0'}});
 
 /* modulo: f è la bozza, c il listino, me=true quando lo compila il cliente */
 const blankForm=()=>({name:'',tel:'',group:'0',plan:'mensile',n:'8',avail:[],gyms:[]});
